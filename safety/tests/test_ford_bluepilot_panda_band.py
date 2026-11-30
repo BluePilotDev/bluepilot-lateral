@@ -274,7 +274,7 @@ def strategy(pinion: bool = True, measured_units: float = MEASURED):
   bp = BluePilotLateral(CP, pinion_param_sp(EXPEDITION) if pinion else int(FordSafetyFlagsSP.BP_LATERAL),
                              CANPacker("ford_lincoln_base_pt"), fordcan.CanBus(CP))
   bp.angle.update_angle_params(None)
-  bp.angle.low_speed_plan_blend = 0.0  # no model plan in these tests: the command is the request
+  bp.angle.path_angle_blend_ratio = 0.0  # no model plan in these tests: the command is the request
   measure_at(bp.angle.inputs, measured_units)
   return bp.angle
 
