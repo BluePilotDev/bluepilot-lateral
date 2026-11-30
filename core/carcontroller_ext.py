@@ -35,7 +35,7 @@ from .lateral_curv_ext import LateralCurvExt, PrimaryLateralControl
 from ..params.manifest import value
 from ..params.param_store import ParamStore
 from .values_ext import (
-  FORD_PINION_FITTED_GEOMETRY, FORD_PINION_WHEELBASE, FordSafetyFlagsSP, PINION_SHADOW_BAND, PINION_SHADOW_BAND_MARGIN,
+  FORD_PINION_FITTED_GEOMETRY, FORD_PINION_WHEELBASE, FordSafetyFlagsSP, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND, PINION_SHADOW_BAND_MARGIN,
 )
 from .human_turn import HumanTurnDetector
 from ..host_types import LateralInputs, LateralStatus
@@ -104,9 +104,10 @@ class InputTracker:
     # A platform whose pinion geometry is fitted to drive data measures with that row here too (get_current_curvature).
     self.fitted_geometry = FORD_PINION_FITTED_GEOMETRY.get(CP.carFingerprint)
 
-    # The panda's own geometry row, for panda_band: only with the pinion source on. With the yaw source the
-    # panda measures exactly as get_current_curvature does, and there is nothing to reconcile.
-    self.panda_geometry = panda_pinion_geometry(CP) if self.bp_pinion_curvature_enabled else None
+    # The panda's own geometry row, for panda_band: only with the pinion source on, and only on a platform with a
+    # fitted row, where the guard was driven. With the yaw source the panda measures exactly as get_current_curvature
+    # does, and there is nothing to reconcile; other platforms steer as without the guard.
+    self.panda_geometry = panda_pinion_geometry(CP) if self.bp_pinion_curvature_enabled and self.fitted_geometry is not None else None
     # telemetry for the last lateral step (LateralAngleExt clears both at the start of each step)
     self.bp_panda_band_limited = False   # clip_command_to_panda_band moved the command
     self.bp_panda_band_disjoint = False  # the deviation window and the panda's band did not overlap
@@ -170,14 +171,15 @@ class InputTracker:
     """kappa, already inside the deviation window [low, high], moved into the part of that window the panda will also
     accept. It never leaves [low, high]: the panda's band only narrows the window, it does not replace it. Where the two
     do not overlap no command satisfies both; kappa is then returned as it came, the panda is left to judge the frame as
-    it would without this, and bp_panda_band_disjoint is set. With the yaw source kappa is returned untouched.
+    it would without this, and bp_panda_band_disjoint is set. With the yaw source, on a platform without a fitted row,
+    and at or below PANDA_BAND_MIN_SPEED kappa is returned untouched.
 
     Only the angle strategy calls this. Curvature-primary mode clips around the same measurement without it (see
     PINION_SHADOW_BAND in values_ext.py)."""
     self.bp_panda_band_limited = False
     self.bp_panda_band_disjoint = False
     band = self.panda_band(CS)
-    if band is None:
+    if band is None or CS.out.vEgoRaw <= PANDA_BAND_MIN_SPEED:
       return kappa
     lo, hi = max(low, band[0]), min(high, band[1])
     if lo > hi:

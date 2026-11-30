@@ -131,6 +131,10 @@ FORD_PINION_FITTED_GEOMETRY = {
 # source with angle mode.
 PINION_SHADOW_BAND = 0.003
 PINION_SHADOW_BAND_MARGIN = 0.0004
+# The panda checks the shadow curvature only above curvature_error_min_speed (10 m/s, safety/ford.h) of its own wheel-speed
+# reading; the guard starts 0.5 m/s below that, so a frame the panda reads just above 10 m/s while openpilot's speed is
+# just below is still inside the band. Below it the command is the deviation clip's alone, as without the guard.
+PANDA_BAND_MIN_SPEED = 9.5  # m/s
 
 
 # BluePilot: Max curvature for steering command (m^-1), from DBC file limits
