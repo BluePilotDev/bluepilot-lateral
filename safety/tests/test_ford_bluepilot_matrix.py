@@ -42,6 +42,8 @@ class BPLateralMatrixMixin:
   def setUp(self):
     self.safety = libsafety_py.libsafety
     host.set_safety_param(self.safety, self.PARAM_SP)
+    # sunnypilot's setUp and _reset_safety_hooks set the second param from _safety_param_sp
+    self._safety_param_sp = self.PARAM_SP
     # StarPilot: the bits ride the Ford param. Only the upstream bases that define SAFETY_PARAM
     # (sunnypilot, StarPilot) need this; IQ.Pilot's iqdbc base doesn't define it, and ford_param
     # is a no-op for non-StarPilot hosts anyway.

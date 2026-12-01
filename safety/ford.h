@@ -57,7 +57,7 @@ static inline bool path_angle_cmd_checks(int desired_path_angle, bool steer_cont
   bool violation = false;
 
   if (steer_control_enabled) {
-    float speed = ((float)vehicle_speed.min / VEHICLE_SPEED_FACTOR) - 1.;
+    float speed = ((float)safety.vehicle_speed.min / VEHICLE_SPEED_FACTOR) - 1.;
 
     int delta_path_angle_roc = (safety_interpolate(limits.angle_rate_up_lookup, speed) * limits.angle_deg_to_can) + 1.;
 
@@ -82,7 +82,7 @@ static inline bool path_offset_cmd_checks(int desired_path_offset, bool steer_co
   bool violation = false;
 
   if (steer_control_enabled) {
-    float speed = ((float)vehicle_speed.min / VEHICLE_SPEED_FACTOR) - 1.;
+    float speed = ((float)safety.vehicle_speed.min / VEHICLE_SPEED_FACTOR) - 1.;
 
     int delta_path_offset_roc = (safety_interpolate(limits.angle_rate_up_lookup, speed) * limits.angle_deg_to_can) + 1.;
 
@@ -125,7 +125,7 @@ static inline bool ford_shadow_curvature_error_check(int desired_curvature, bool
                                                const BP_HOST_CURVATURE_LIMITS limits) {
   bool violation = false;
   if (steer_control_enabled &&
-      ((vehicle_speed.values[0] / VEHICLE_SPEED_FACTOR) > limits.curvature_error_min_speed)) {
+      ((safety.vehicle_speed.values[0] / VEHICLE_SPEED_FACTOR) > limits.curvature_error_min_speed)) {
     int lowest_allowed = BP_HOST_CURVATURE_STATE.meas.min - limits.max_curvature_error - 1;
     int highest_allowed = BP_HOST_CURVATURE_STATE.meas.max + limits.max_curvature_error + 1;
     violation = safety_max_limit_check(desired_curvature, highest_allowed, lowest_allowed);
@@ -308,7 +308,7 @@ static inline bool ford_bp_lmc_tx(bool canfd, unsigned int raw_curvature, unsign
     dbg_prefix = "CAN Out";
   }
 
-  int desired_curvature = raw_curvature - FORD_INACTIVE_CURVATURE;
+  int desired_curvature = from_offset(raw_curvature, FORD_INACTIVE_CURVATURE);
   int desired_curvature_rate = raw_curvature_rate - inactive_curvature_rate;
   int desired_path_offset = raw_path_offset - FORD_INACTIVE_PATH_OFFSET;
   int desired_path_angle = raw_path_angle - FORD_INACTIVE_PATH_ANGLE;
@@ -343,7 +343,7 @@ static inline void ford_bp_rx_hook(const CANPacket_t *msg) {
     // angle -> curvature via vehicle model (matches VehicleModel.curvature_factor);
     // sign: firmware angle_meas is Ford wire convention (the yaw block uses +yaw/v), and
     // pinion angle correlates +0.97 with wire desired curvature on real frames -> positive.
-    float speed = SAFETY_MAX(vehicle_speed.values[0] / VEHICLE_SPEED_FACTOR, 0.1);
+    float speed = safety_max_float(vehicle_speed_ms(safety.vehicle_speed.values[0]), 0.1f);
     float curvature_factor = get_curvature_factor(speed, *ford_bp_pinion_params);
     float current_curvature = pinion_angle_rad * curvature_factor / ford_bp_pinion_params->steer_ratio;
     // convert current curvature into units on CAN for comparison with desired curvature

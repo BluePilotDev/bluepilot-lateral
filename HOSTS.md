@@ -19,12 +19,20 @@ The safety headers are written against upstream opendbc's names. A host whose na
 | macro | default (upstream, sunnypilot) | IQ.Pilot |
 |---|---|---|
 | `BP_HOST_CURVATURE_LIMITS` | `CurvatureSteeringLimits` | `NativeCurvatureSteeringLimits` |
-| `BP_HOST_CURVATURE_STATE` | `curvature_state` | `native_curvature_state` |
+| `BP_HOST_CURVATURE_STATE` | `safety.curvature_state` | `native_curvature_state` |
 | `BP_HOST_RT_CURVATURE_RATE_CHECK` | `rt_curvature_rate_limit_check` | `rt_native_curvature_rate_limit_check` |
-| `BP_HOST_LAT_ALLOWED()` | `(controls_allowed \|\| controls_allowed_lateral)` | `is_lat_active()` |
-| `BP_HOST_SPEED_MISMATCH_CHECK()` | `speed_mismatch_check(vehicle_speed_2 ...)` | `((void)0)`: IQ's `ford_rx_hook` runs it |
+| `BP_HOST_LAT_ALLOWED()` | `(safety.controls_allowed \|\| safety.controls_allowed_lateral)` | `is_lat_active()` |
+| `BP_HOST_SPEED_MISMATCH_CHECK()` | `speed_mismatch_check(safety.vehicle_speed_2 ...)` | `((void)0)`: IQ's `ford_rx_hook` runs it |
 
 The limits struct needs only `max_curvature`, `curvature_to_can`, `frequency`, `max_curvature_error` and `curvature_error_min_speed`.
+
+### Upstream's safety layout: v0.3.0 and later
+
+v0.3.0 and every later release need upstream opendbc's reworked safety code: the safety state in one `safety` struct (commaai/opendbc#3922) and the MISRA series that removed `SAFETY_MAX` / `SAFETY_MIN` / `SAFETY_CLAMP` for typed helpers. The library reads the new names directly; it does not compile against the old layout.
+
+- A host on the old layout stays on v0.2.4 or earlier.
+- To move past v0.2.4, a host takes upstream's safety rework first, then bumps the library and reapplies the hook patch for that release.
+- There are no backports and no v0.2 maintenance branch: v0.2.4 is the last v0.2 release, and a host that wants a later fix upgrades.
 
 ## The hook patch
 
