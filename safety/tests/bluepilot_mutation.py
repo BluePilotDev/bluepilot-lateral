@@ -10,9 +10,11 @@ import dataclasses
 import importlib
 import sys
 from pathlib import Path
+from typing import Any
 
 PKG = Path(__file__).resolve().parents[3].name
-mutation = importlib.import_module(f"{PKG}.safety.tests.mutation")
+# Any: the module is patched below, and which package it comes from is known only at run time
+mutation: Any = importlib.import_module(f"{PKG}.safety.tests.mutation")
 
 # find_sites mutates only files under SAFETY_DIR (and not under TESTS_DIR, which keeps the host's tests)
 mutation.SAFETY_DIR = mutation.ROOT / PKG / "bluepilot_lateral" / "safety"
