@@ -26,7 +26,9 @@ class TestFordBPLateralBit(unittest.TestCase):
   """Uses upstream's CAN FD stock test class only for its message helpers; its tests are not inherited."""
 
   def setUp(self):
-    self.h = test_ford.TestFordCANFDStockSafety("test_steer_allowed")
+    # upstream marks _lkas_button_msg / _acc_state_msg abstract on a plain TestCase (no ABCMeta): it builds at
+    # run time, and only the Ford message helpers are used here; a subclass would be collected and run the matrix
+    self.h = test_ford.TestFordCANFDStockSafety("test_steer_allowed")  # ty: ignore[abstract-class-instantiation]
     self.h.packer = CANPackerSafety("ford_lincoln_base_pt")
     self.h.safety = libsafety_py.libsafety
 

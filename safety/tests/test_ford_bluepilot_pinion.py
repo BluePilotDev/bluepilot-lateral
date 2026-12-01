@@ -11,6 +11,7 @@ getters), so no upstream harness file is touched.
 """
 import unittest
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -34,8 +35,14 @@ def pinion_param_sp(geometry_index: int) -> int:
 
 GEOMETRY = pinion_geometry_table()  # the C table, so the platform mixins can never drift from it
 
+# the mixin is always combined with one of the matrix classes: the type checker sees that base, run time doesn't
+if TYPE_CHECKING:
+  _Base = matrix.BPLateralMatrixMixin
+else:
+  _Base = object
 
-class BPPinionMixin:
+
+class BPPinionMixin(_Base):
   """Pinion-angle measurement source. The geometry comes from the C table row for GEOMETRY_INDEX;
   TestFordBPPinionGeometryTable checks that row against CarSpecs."""
 
