@@ -26,14 +26,17 @@ except ImportError:
 
   def scale_tire_stiffness_per_mass(wheelbase, center_to_front, tire_stiffness_factor):
     return scale_tire_stiffness(1.0, wheelbase, center_to_front, tire_stiffness_factor)
+from ...car import ACCELERATION_DUE_TO_GRAVITY
 from ...car.ford.values import CarControllerParams, FordFlags
-from ...car.vehicle_model import VehicleModel
+from ...car.vehicle_model import VehicleModel, calc_slip_factor
 from ..can import fordcan_ext
 from .lateral_angle_ext import LateralAngleExt
 from .lateral_curv_ext import LateralCurvExt, PrimaryLateralControl
 from ..params.manifest import value
 from ..params.param_store import ParamStore
-from .values_ext import FORD_PINION_WHEELBASE, FordSafetyFlagsSP
+from .values_ext import (
+  FORD_PINION_FITTED_GEOMETRY, FORD_PINION_WHEELBASE, FordSafetyFlagsSP, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND, PINION_SHADOW_BAND_MARGIN,
+)
 from .human_turn import HumanTurnDetector
 from ..host_types import LateralInputs, LateralStatus
 from .lateral_inputs import ModelView, VehicleParamsView, lateral_inputs_complete
@@ -58,6 +61,28 @@ def pinion_vehicle_model(CP):
     mass=1.0, rotationalInertia=inertia, tireStiffnessFront=front, tireStiffnessRear=rear, steerRatioRear=0.))
 
 
+def panda_pinion_geometry(CP):
+  """(slip factor, steer ratio, wheelbase) of this platform's row in the panda's ford_pinion_geometry table
+  (bluepilot_lateral/safety/ford.h): the fitted row where there is one, else CarSpecs through the same vehicle model the
+  table was generated from. safety/tests/test_ford_bluepilot_panda_band.py checks it against the C table for every
+  platform."""
+  fitted = FORD_PINION_FITTED_GEOMETRY.get(CP.carFingerprint)
+  if fitted is not None:
+    return fitted
+  VM = pinion_vehicle_model(CP)
+  return calc_slip_factor(VM), CP.steerRatio, VM.l
+
+
+def fitted_pinion_curvature(geometry, steering_angle_rad: float, v: float, roll: float) -> float:
+  """VehicleModel.calc_curvature with a fitted row's fixed slip factor, steer ratio and wheelbase in place of the
+  learned vehicle model: curvature from the steering angle (already less its offset), plus roll compensation. Same
+  sign as calc_curvature."""
+  slip_factor, steer_ratio, wheelbase = geometry
+  v2 = v * v
+  roll_compensation = 0.0 if abs(slip_factor) < 1e-6 else ACCELERATION_DUE_TO_GRAVITY * roll / ((1.0 / slip_factor) - v2)
+  return steering_angle_rad / (steer_ratio * wheelbase * (1.0 - slip_factor * v2)) + roll_compensation
+
+
 class InputTracker:
   """The model / vehicle-parameter inputs both strategies read, and the car's measured curvature.
   Owned by BluePilotLateral and updated once per frame from the host's LateralInputs, before either
@@ -76,6 +101,16 @@ class InputTracker:
     # state from the startup safety bits (values_ext.ford_safety_param), never a live settings read:
     # a live flip against stale firmware would fight the panda.
     self.bp_pinion_curvature_enabled = bool(safety_param & FordSafetyFlagsSP.STEER_ANGLE_CURVATURE)
+    # A platform whose pinion geometry is fitted to drive data measures with that row here too (get_current_curvature).
+    self.fitted_geometry = FORD_PINION_FITTED_GEOMETRY.get(CP.carFingerprint)
+
+    # The panda's own geometry row, for panda_band: only with the pinion source on, and only on a platform with a
+    # fitted row, where the guard was driven. With the yaw source the panda measures exactly as get_current_curvature
+    # does, and there is nothing to reconcile; other platforms steer as without the guard.
+    self.panda_geometry = panda_pinion_geometry(CP) if self.bp_pinion_curvature_enabled and self.fitted_geometry is not None else None
+    # telemetry for the last lateral step (LateralAngleExt clears both at the start of each step)
+    self.bp_panda_band_limited = False   # clip_command_to_panda_band moved the command
+    self.bp_panda_band_disjoint = False  # the deviation window and the panda's band did not overlap
 
   def get_current_curvature(self, CS):
     """Measured curvature of the car right now (OP sign convention).
@@ -96,13 +131,79 @@ class InputTracker:
     (corr +0.99), and the panda safety angle_meas switches to the same source (see
     bluepilot_lateral/safety/ford.h) -- the layers always agree. angleOffsetDeg/roll come from
     liveParameters (paramsd, IMU-derived, not the car yaw sensor).
+
+    A platform with a fitted pinion row (FORD_PINION_FITTED_GEOMETRY) uses that row's geometry here as well, with the
+    same angle offset and roll, instead of the learned steer ratio and stiffness. On the Expedition the learned ratio
+    follows the kind of driving (18.7 in town, 20.3 after two hours of highway), because the vehicle model's speed
+    term does not fit the truck; at 20.3 this measurement read 11 to 14% under the truck's curvature in a low-speed
+    turn, and up to 142 units away from the panda's. With the fitted row it is within 71 units of the panda's on the
+    same drives, the difference being the offset and roll the panda does not apply.
     """
     if self.bp_pinion_curvature_enabled:
       angle_offset_deg = self.lp.angleOffsetDeg if self.lp is not None else 0.0
       roll = self.lp.roll if self.lp is not None else 0.0
-      return -self.VM.calc_curvature(math.radians(CS.out.steeringAngleDeg - angle_offset_deg),
-                                     CS.out.vEgoRaw, roll)
+      steering_angle_rad = math.radians(CS.out.steeringAngleDeg - angle_offset_deg)
+      if self.fitted_geometry is not None:
+        return -fitted_pinion_curvature(self.fitted_geometry, steering_angle_rad, CS.out.vEgoRaw, roll)
+      return -self.VM.calc_curvature(steering_angle_rad, CS.out.vEgoRaw, roll)
     return -CS.out.yawRate / max(CS.out.vEgoRaw, 0.1)
+
+  def get_panda_curvature(self, CS):
+    """The curvature the panda measures right now (OP sign), by its own arithmetic: the raw pinion angle through its
+    fixed geometry row, with no angle offset, roll or learned parameter (ford_bp_rx_hook). None with the yaw source,
+    where the panda's measurement is get_current_curvature's."""
+    if self.panda_geometry is None:
+      return None
+    slip_factor, steer_ratio, wheelbase = self.panda_geometry
+    v = max(CS.out.vEgoRaw, 0.1)
+    return -math.radians(CS.out.steeringAngleDeg) / (steer_ratio * wheelbase * (1.0 - slip_factor * v * v))
+
+  def panda_band(self, CS):
+    """(low, high), OP sign: the range the panda will accept as shadow curvature right now, less the margin
+    (values_ext.PINION_SHADOW_BAND / _MARGIN). None with the yaw source."""
+    center = self.get_panda_curvature(CS)
+    if center is None:
+      return None
+    half = PINION_SHADOW_BAND - PINION_SHADOW_BAND_MARGIN
+    return center - half, center + half
+
+  def clip_command_to_panda_band(self, kappa: float, low: float, high: float, CS) -> float:
+    """kappa, already inside the deviation window [low, high], moved into the part of that window the panda will also
+    accept. It never leaves [low, high]: the panda's band only narrows the window, it does not replace it. Where the two
+    do not overlap no command satisfies both; kappa is then returned as it came, the panda is left to judge the frame as
+    it would without this, and bp_panda_band_disjoint is set. With the yaw source, on a platform without a fitted row,
+    and at or below PANDA_BAND_MIN_SPEED kappa is returned untouched.
+
+    Only the angle strategy calls this. Curvature-primary mode clips around the same measurement without it (see
+    PINION_SHADOW_BAND in values_ext.py)."""
+    self.bp_panda_band_limited = False
+    self.bp_panda_band_disjoint = False
+    band = self.panda_band(CS)
+    if band is None or CS.out.vEgoRaw <= PANDA_BAND_MIN_SPEED:
+      return kappa
+    lo, hi = max(low, band[0]), min(high, band[1])
+    if lo > hi:
+      self.bp_panda_band_disjoint = True
+      return kappa
+    out = min(max(kappa, lo), hi)
+    self.bp_panda_band_limited = out != kappa
+    return out
+
+  def get_shadow_of_measurement(self, CS) -> float:
+    """What angle mode publishes as shadow curvature while nothing is steered from it (inactive, driver override,
+    stall blip, pressed): the measured curvature, kept inside the panda's band so the value the panda has latched at
+    the next enabled frame is one it accepts. get_current_curvature itself with the yaw source.
+
+    The same limit as the command: where the deviation window around the measurement and the panda's band do not
+    overlap, the measurement is published as it is. The two sides then disagree by more than this is meant to
+    reconcile, and a pressed frame must not pass the panda's check on a value moved to meet it."""
+    measured = self.get_current_curvature(CS)
+    band = self.panda_band(CS)
+    if band is None:
+      return measured
+    if measured - CarControllerParams.CURVATURE_ERROR > band[1] or measured + CarControllerParams.CURVATURE_ERROR < band[0]:
+      return measured
+    return min(max(measured, band[0]), band[1])
 
   def update(self, li: LateralInputs):
     """Take this frame's model / vehicle-parameter inputs from the host and update the vehicle model.

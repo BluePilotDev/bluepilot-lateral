@@ -22,7 +22,7 @@ mutation.SAFETY_DIR = mutation.ROOT / PKG / "bluepilot_lateral" / "safety"
 # resets desired_last). It stays as the backstop if a platform's max_curvature ever differs, and a
 # test can reach it then.
 KNOWN_SURVIVORS = {
-  (f"{PKG}/bluepilot_lateral/safety/ford.h", 197, "|=", "&="),
+  (f"{PKG}/bluepilot_lateral/safety/ford.h", 198, "|=", "&="),
 }
 
 _enumerate_sites = mutation.enumerate_sites
