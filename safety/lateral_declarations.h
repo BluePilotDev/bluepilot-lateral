@@ -23,6 +23,11 @@
 #ifndef BP_HOST_RT_CURVATURE_RATE_CHECK
 #define BP_HOST_RT_CURVATURE_RATE_CHECK rt_curvature_rate_limit_check
 #endif
+// The library's own state, a FordBpSafetyState (safety/ford_state.h) the host keeps in each of its redundant
+// safety state copies.
+#ifndef BP_HOST_STATE
+#define BP_HOST_STATE safety.bp
+#endif
 // Whether lateral control is allowed: controls_allowed or the host's lateral-only engagement (MADS).
 #ifndef BP_HOST_LAT_ALLOWED
 #define BP_HOST_LAT_ALLOWED() (safety.controls_allowed || safety.controls_allowed_lateral)

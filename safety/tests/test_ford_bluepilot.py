@@ -10,11 +10,12 @@ import unittest
 
 from ....car.structs import CarParams
 from ....car.ford.values import FordSafetyFlags
-from ...core.values_ext import FordSafetyFlagsSP
+from ...core.values_ext import FordSafetyFlagsSP, FORD_PINION_GEOMETRY_SHIFT
 from ....safety.tests.libsafety import libsafety_py
 from ....safety.tests.common import CANPackerSafety
 from ....safety.tests import test_ford  # module import: keeps its test classes out of this module's discovery
 from ...tests import host
+from .ford_bluepilot_common import pinion_geometry_table
 
 SPEED = 15.0             # m/s, above the curvature-error gate, inside the path_angle ROC table
 SMALL_PATH_ANGLE = 0.01  # rad, well inside the per-call ROC at this speed (~0.043)
@@ -52,6 +53,17 @@ class TestFordBPLateralBit(unittest.TestCase):
     # upstream: any non-zero path_angle is a violation
     self.assertFalse(self.h._tx(self.h._lat_ctl_msg(True, 0, SMALL_PATH_ANGLE, 0.001, 0)))
     self.assertTrue(self.h._tx(self.h._lat_ctl_msg(True, 0, 0, 0.001, 0)))
+
+  def test_pinion_source_needs_a_table_row(self):
+    """ford_bp_init turns the pinion source on, and with it the pinion RX check, only for a geometry index
+    with a row in the table: index 0 and every index past the last row keep the stock yaw source."""
+    self._init(FordSafetyFlagsSP.BP_LATERAL)
+    stock_len = self.h.safety.get_rx_checks_len()
+    rows = len(pinion_geometry_table()) - 1  # row 0 is the invalid one
+    for index in range(16):  # the index's 4 bits
+      with self.subTest(index=index):
+        self._init(FordSafetyFlagsSP.BP_LATERAL | FordSafetyFlagsSP.STEER_ANGLE_CURVATURE | (index << FORD_PINION_GEOMETRY_SHIFT))
+        self.assertEqual(stock_len + (1 if 1 <= index <= rows else 0), self.h.safety.get_rx_checks_len())
 
 
 if __name__ == "__main__":
