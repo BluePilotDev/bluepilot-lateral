@@ -47,6 +47,7 @@ v0.3.0 and every later release need upstream opendbc's reworked safety code: the
 | `opendbc/car/structs.py` | Imports `LateralInputs` from `host_types.py` and adds `CarControlSP.lateralInputs` and `CarParamsSP.lateralInputsRequired`. |
 | `opendbc/sunnypilot/car/interfaces.py` | Calls `init_ford_safety_param_sp(CP, CP_SP, params_dict)` (`hosts/sunnypilot/safety_param.py`) at car init: the startup safety bits below, and `lateralInputsRequired` for every Ford. |
 | `opendbc/safety/declarations.h` | Includes `safety/ford_state.h` and adds one member, `FordBpSafetyState bp`, to `SafetyState`: the library's state, in both of the safety's redundant copies. |
+| `opendbc/safety/tests/libsafety/libsafety_py.py` | Adds `safety/ford_state.h` to the headers the test bindings parse, so `SafetyState`'s `bp` member has a type. |
 | `opendbc/safety/modes/ford.h` | Includes `safety/ford.h` and makes one call per hook site: counter and quality checks for the pinion message, the yaw measurement skipped while the pinion source is on, `ford_bp_rx_hook` (pinion measurement), `ford_bp_lka_tx` (angle-mode state from Lane_Assist_Data1), `ford_bp_lmc_tx` in place of the stock steering check when `BP_LATERAL` is set (the stock check runs unchanged when it isn't), and the pinion RX check list from `ford_bp_init`. |
 | `opendbc/safety/tests/test_bluepilot_lateral.py` | New: hands the library's `safety/tests/` to upstream's test discovery, so upstream's `test.sh` and `mutation.py` run the BluePilot safety tests. |
 
