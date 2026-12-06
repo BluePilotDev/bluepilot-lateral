@@ -1,4 +1,4 @@
-"""The host's own names, for the tests that touch them: what carries the per-frame inputs and settings, where
+"""The host's own names, for the tests that touch them: what carries the per-frame inputs, where
 its safety bits ride, its adapter (hosts/), and its libsafety setters. Detected from the host's opendbc, so
 the same tests run on every host (HOSTS.md, "Running the tests")."""
 import importlib.util
@@ -7,7 +7,7 @@ from ...car import structs
 
 if hasattr(structs, "CarControlSP"):  # sunnypilot
   from ..hosts.sunnypilot.lateral import BluePilotLateral, params_from_cc_sp as params_from_cc
-  from ..hosts.sunnypilot.safety_param import init_ford_safety_param_sp
+  from ..hosts.sunnypilot.safety_param import init_ford_lateral_sp
 
   NAME = "sunnypilot"
   CarControlX = structs.CarControlSP
@@ -16,7 +16,7 @@ if hasattr(structs, "CarControlSP"):  # sunnypilot
 
   def _init(CP, params_dict):
     CP_SP = structs.CarParamsSP()
-    init_ford_safety_param_sp(CP, CP_SP, params_dict)
+    init_ford_lateral_sp(CP, CP_SP, params_dict)
     return CP_SP.safetyParam, CP_SP.lateralInputsRequired
 elif hasattr(structs, "IQCarControl"):  # IQ.Pilot
   from ..hosts.iqpilot.lateral import BluePilotLateral, params_from_cc_iq as params_from_cc
@@ -48,6 +48,11 @@ else:
   raise ImportError("unknown host: add it to tests/host.py and hosts/")
 
 __all__ = ["BluePilotLateral", "CarControlX", "params_from_cc"]
+
+
+def init_car(CP, CP_X, params_dict: dict[str, str]) -> None:
+  """The host's car-init hook on its own structs (sunnypilot only: the simulation in sim.py)."""
+  init_ford_lateral_sp(CP, CP_X, params_dict)
 
 
 def startup_bits(CP, params_dict: dict[str, str]) -> int:

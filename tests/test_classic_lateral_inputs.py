@@ -2,8 +2,8 @@ import unittest
 from typing import Any, cast
 
 from . import host
-from ..core.carcontroller_ext import InputTracker
-from ..core.values_ext import MODEL_T_IDXS
+from ..classic.controller import InputTracker
+from ..classic.values import MODEL_T_IDXS
 
 
 def _cc(valid=True):

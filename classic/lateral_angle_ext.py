@@ -40,12 +40,12 @@ from ...car.lateral import apply_std_steer_angle_limits
 from ...car.ford.values import CarControllerParams
 from .lateral_curv_ext import LateralResult
 from .lane_center_trim import LaneCenterTrim
-from .values_ext import (
+from .values import (
   ANGLE_GAIN_CAN, ANGLE_GAIN_CANFD_BOF, ANGLE_GAIN_CANFD_BOF_CARS, ANGLE_GAIN_CANFD_SUV, ANGLE_GAIN_CANFD_SUV_CARS,
   ANGLE_GAIN_EXPEDITION, ANGLE_GAIN_EXPEDITION_CARS,
   BP_ANGLE_LIMITS, LANE_CHANGE_FACTOR_BP, LANE_CHANGE_FACTOR_LOW,
 )
-from .values_ext import MODEL_T_IDXS
+from .values import MODEL_T_IDXS
 from ..params.manifest import default, value
 
 # DBC ``LatCtlPath_An_Actl`` (rad) — panda safety uses the same in ``ford.h``; PSCM enforces in firmware.
@@ -92,7 +92,7 @@ _VLT_KAPPA_TAPER = 0.020             # 1/m — no extra lookahead above this cur
 # 0.40 rad/s (23 deg/s) unwind rate on this branch's actual 20Hz cadence.
 _PSCM_SAT_UNWIND_RATE = 0.02        # rad/call (0.02 * 20Hz = 0.40 rad/s)
 
-# Post-override stall blip. Road test 2026-07-14 (route 886240741b067740/000000bd--feb980680f)
+# Post-override stall blip. A road test (2026-07-14)
 # showed that after driver-touch episodes the Mach-E PSCM keeps reporting InProgress but honors
 # path_angle at only ~0.56x (healthy hands-free delivery on the same route: ~0.95 median). The
 # current-curvature deviation clip below then pins kappa_cmd at measured + CURVATURE_ERROR, so the
@@ -107,7 +107,7 @@ _STALL_HOLD_S = 0.5          # accumulated clip-binding time before a pulse fire
 _STALL_BLIP_FRAMES = 6       # mode-0 pulse length (6 frames @ 20 Hz = 300 ms; PSCM acked mode 0 in ~150 ms on-road)
 _STALL_COOLDOWN_S = 2.0      # re-arm delay after a pulse (release ramp + PSCM response time)
 _STALL_MAX_BLIPS = 3         # give up on a stuck episode; devLim telemetry keeps recording the stall
-# Proactive hand-off blip: any sustained driver press attenuates the PSCM (route 000000be seg 4:
+# Proactive hand-off blip: any sustained driver press attenuates the PSCM (a road test:
 # 3 s of sub-45-deg circle-exit steering left it at ~0x delivery, and the reactive detector's
 # fire-after-the-stall-develops timing meant 2.4 s of dead-straight running into the next curve
 # before the pulse landed). Firing the same pulse on the falling edge of a sustained press resets

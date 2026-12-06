@@ -1,6 +1,12 @@
 """
 BluePilot: every setting the lateral library reads, in one place.
 
+Two of them choose who steers, read once at car init because the panda is told then which check to run:
+disable_BP_lat_UI (comma's stock controller) and FordPrefFirmwareLateral (the firmware table's rows, where the
+steering module's software has one). The rest tune BluePilot's own lateral (classic/), which steers every car the
+firmware rows don't: with FordPrefFirmwareLateral off, or with it on and no row for the module. Those are `tuning`
+settings, which a host greys out while firmware control steers the car (classic/ reads none of them then).
+
 Each Setting says what the host stores (key, type, default: its params_keys.h line), what the user
 sees (label, description, range: the BluePilot UI's text and limits), and how the library reads it
 (at startup, every frame or both; clamped to its range or not). The library reads every setting
@@ -26,11 +32,20 @@ class Setting:
   description: str
   range: tuple[float, float] | None = None  # the UI's limits
   clamp: bool = False  # the library clamps to range (the angle-mode factors only, as BluePilot does)
+  # BluePilot's own lateral tuning (classic/): unused, and greyed out by a host, while firmware control steers
+  tuning: bool = True
 
 
 SETTINGS: tuple[Setting, ...] = (
-  Setting("disable_BP_lat_UI", bool, False, BOTH, "Disable BP Lateral Control",
-          "Disable BluePilot lateral control."),
+  Setting("disable_BP_lat_UI", bool, False, STARTUP, "Disable BP Lateral Control",
+          "Steer with openpilot's stock Ford command instead of BluePilot's. Applies the next time the car starts.",
+          tuning=False),
+  # shown to users as "Database Tuning": the key keeps its first name, so a setting already saved still applies
+  Setting("FordPrefFirmwareLateral", bool, False, STARTUP, "Database Tuning",
+          "Experimental. At each start, read the steering module's software and, when it is in BluePilot's database, " +
+          "steer with the tuning the database holds for that module. The BluePilot lateral tuning below is then not used. " +
+          "Off, or when the module doesn't answer or isn't in the database: BluePilot's lateral with its tuning. Applies " +
+          "the next time the car starts.", tuning=False),
   Setting("enable_human_turn_detection_curv", bool, True, PER_FRAME, "Enable Human Turn Detection",
           "Enable detection of human-initiated turns."),
   Setting("enable_lane_positioning_curv", bool, False, PER_FRAME, "Enable Lane Positioning",
@@ -84,6 +99,10 @@ _BY_KEY = {s.key: s for s in SETTINGS}
 
 # what a host publishes in CarControlSP.params every frame (values_ext.BP_LATERAL_PARAMS)
 PER_FRAME_KEYS = tuple(s.key for s in SETTINGS if s.read != STARTUP)
+# read once, at car start (the panda is told then): a change applies at the next start, so a host tells the driver so
+STARTUP_KEYS = tuple(s.key for s in SETTINGS if s.read == STARTUP)
+# what a host greys out while firmware control steers the car
+TUNING_KEYS = tuple(s.key for s in SETTINGS if s.tuning)
 
 
 def _parse(setting: Setting, raw):

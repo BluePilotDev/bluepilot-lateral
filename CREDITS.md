@@ -11,8 +11,6 @@ under the MIT terms in [LICENSE](LICENSE).
   trim.
 - **tonesto7**: the CAN message builders and BluePilot's early releases.
 - **John Christman**: lateral integration, platform data, and the angle-mode anti-stall work.
-- **Jacob Neulight**: the steering-pinion curvature measurement and its panda safety, and the
-  shadow-curvature measurement.
 - **Blue Genie (`blue-genie`)**: the split of BluePilot's lateral control into opendbc that this
   library grew from.
 - **ghbarker**: the lane centering trim's confidence blend, fallback, filter and rate limit.

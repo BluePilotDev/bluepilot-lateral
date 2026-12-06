@@ -3,9 +3,9 @@ from typing import cast
 
 from ..params.param_store import ParamStore
 from . import host
-from ..core.lateral_curv_ext import LateralCurvExt, PrimaryLateralControl
+from ..classic.lateral_curv_ext import LateralCurvExt, PrimaryLateralControl
 from ..params.manifest import value
-from ..core.values_ext import BP_LATERAL_PARAMS
+from ..classic.values import BP_LATERAL_PARAMS
 
 
 def _cc(**kv):
@@ -19,12 +19,12 @@ def _cc(**kv):
 
 class TestParamStore(unittest.TestCase):
   def test_host_adapter_reads_cc_params(self):
-    ps = host.params_from_cc(_cc(disable_BP_lat_UI=b"1", LC_PID_gain_UI_curv=b"3.5"))
-    self.assertEqual((ps.get("disable_BP_lat_UI"), ps.get("LC_PID_gain_UI_curv"), ps.get("custom_profile_curv")), ("1", "3.5", None))
+    ps = host.params_from_cc(_cc(enable_lane_positioning_curv=b"1", LC_PID_gain_UI_curv=b"3.5"))
+    self.assertEqual((ps.get("enable_lane_positioning_curv"), ps.get("LC_PID_gain_UI_curv"), ps.get("custom_profile_curv")), ("1", "3.5", None))
 
   def test_reads_bool_int_float_like_params(self):
-    ps = ParamStore(dict(disable_BP_lat_UI=b"1", custom_profile_curv=b"2", LC_PID_gain_UI_curv=b"3.5").items())
-    self.assertTrue(value(ps, "disable_BP_lat_UI"))
+    ps = ParamStore(dict(enable_lane_positioning_curv=b"1", custom_profile_curv=b"2", LC_PID_gain_UI_curv=b"3.5").items())
+    self.assertTrue(value(ps, "enable_lane_positioning_curv"))
     self.assertEqual(value(ps, "custom_profile_curv"), 2)
     self.assertEqual(value(ps, "LC_PID_gain_UI_curv"), 3.5)
 

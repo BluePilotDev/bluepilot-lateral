@@ -25,8 +25,8 @@ from ...car.common.pid import PIDController
 from ...car import ACCELERATION_DUE_TO_GRAVITY
 from ...car.lateral import ISO_LATERAL_ACCEL, apply_std_steer_angle_limits
 from ...car.ford.values import CarControllerParams, FordFlags
-from .values_ext import BP_ANGLE_LIMITS, CURVATURE_MAX, LANE_CHANGE_FACTOR_BP, LANE_CHANGE_FACTOR_LOW
-from .values_ext import MODEL_T_IDXS
+from .values import BP_ANGLE_LIMITS, CURVATURE_MAX, LANE_CHANGE_FACTOR_BP, LANE_CHANGE_FACTOR_LOW
+from .values import MODEL_T_IDXS
 from ..params.manifest import default, value
 
 
