@@ -47,6 +47,7 @@ class Sim:
   # the settings the host publishes every frame (CarControlSP.params), read by BluePilot's own lateral (classic/)
   published: dict = field(default_factory=dict)
   path_angle: bool | None = True  # the rows' path angle switch (harness.table); None: the table as built
+  lose_now: bool = False  # a test's event drops the next frame the panda returns (the window test)
 
   def __post_init__(self):
     assert host.NAME == "sunnypilot", "the simulation drives sunnypilot's car interface"

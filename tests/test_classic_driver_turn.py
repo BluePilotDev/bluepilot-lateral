@@ -31,11 +31,15 @@ class TestDriverTurn(unittest.TestCase):
     self.assertTrue(all(f[MODE] == 1 for f in during[:28]))
     self.assertTrue(all(f[MODE] == 0 and f[CURVATURE] == 0 and f[PATH_ANGLE] == 0 for f in during[31:]))
     self.assertEqual(bp.status().requestState, RequestState.driver_turn)
-    self.assertTrue(bp.classic_status().humanTurnLateralPaused)
+    status = bp.classic_status()
+    assert status is not None  # narrows the type for ty
+    self.assertTrue(status.humanTurnLateralPaused)
     # let go: steering is back at the next frame
     after = [frame(bp, settings=settings) for _ in range(20)]
     self.assertEqual(after[0][MODE], 1)
-    self.assertFalse(bp.classic_status().humanTurnLateralPaused)
+    status = bp.classic_status()
+    assert status is not None  # narrows the type for ty
+    self.assertFalse(status.humanTurnLateralPaused)
 
   def test_curvature_mode(self):
     self._turn(())

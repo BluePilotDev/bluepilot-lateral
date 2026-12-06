@@ -9,7 +9,7 @@ Chosen once, at car start, from two settings and the steering module's row (`cor
 | | "Database Tuning" off (the default) | on, the module has a row | on, no row (no answer, unknown, kept on the fallback) |
 |---|---|---|---|
 | steers | BluePilot's own lateral (`classic/`, bp-dev's) | firmware control (`core/`) | BluePilot's own lateral (`classic/`) |
-| tuning | all of BluePilot's lateral settings | none (a host greys them out) | all of BluePilot's lateral settings |
+| tuning | all of BluePilot's lateral settings | none (a host grays them out) | all of BluePilot's lateral settings |
 | panda | its check (`safety/classic/`), startup bit 5 | the module's own bound (`safety/ford.h`), bit 6 and bits 7-11 | its check, bit 5 |
 
 "Disable BP Lateral Control" on: the host's stock command on the host's stock check, either way. The module's part numbers are read at every start and shown whichever steers. With firmware control on, a module the table marks not supported runs dashcam only; with it off, BluePilot's own lateral steers it.

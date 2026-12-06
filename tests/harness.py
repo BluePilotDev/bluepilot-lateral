@@ -19,7 +19,7 @@ from ..host_types import PscmStatus
 DBC = "ford_lincoln_base_pt"
 F150_2021 = ("ML3V-14D003-BD", "ML34-14D007-EDL")   # a row with a preview: path angle where its switch is on
 F150_BC = ("ML3V-14D003-BC", "ML34-14D007-BDH")      # level BC: three rows (one per data file), on the fallback (the
-#   program modelled with another version's data file; its own data files not measured)
+#   program modeled with another version's data file; its own data files not measured)
 F150_2021_BA = ("ML3V-14D003-BA", "ML34-14D007-BDE")  # the older library at BD's addresses, its own path angle row
 F150_2024 = ("RL14-14D003-AC", "SL34-14D007-ECD")   # the 2024-26 F-150 (RL14), its own curve (the ninth)
 CURVATURE_ONLY = ("SR3C-14D003-AA", "SR3C-14D007-AA")  # a row without a preview: curvature only (the 2025 Mustang's

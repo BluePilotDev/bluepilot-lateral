@@ -25,6 +25,7 @@ class TestStrategyTable(unittest.TestCase):
       self.assertEqual(row.uses_path_angle, bool(r.path_angle_run) and r.preview is not None and r.t_start is not None, row.vehicle)
       self.assertEqual(row.uses_path_angle, row.preview is not None, row.vehicle)
       if row.uses_path_angle:
+        assert r.preview is not None  # narrows the type for ty
         self.assertEqual((row.curvature_rate, row.path_angle_rate), (r.preview.curvature_rate, r.preview.path_angle_rate))
         # its panda curve is its module's preview as the panda holds it: the row's own, or one equal to it in every
         # number the panda holds (the Aviator's on the Explorer's: the panda holds no T per curvature)
@@ -49,18 +50,21 @@ class TestStrategyTable(unittest.TestCase):
           self.assertEqual(row.panda_gain_curve, 0)
           continue
         curve, preview = limits.GAIN_CURVES[row.panda_gain_curve], row.preview
+        assert preview is not None  # narrows the type for ty
         self.assertEqual(curve.preview_time_min, preview.t_min)
         # and T no higher than the module's at power-up: the panda's bound covers the module's first seconds
         self.assertLessEqual(curve.preview_time_at_start, preview.t_start)
         # and no lower than the lowest of the rows on that curve: where every one of them starts at T max (executed),
         # the bound reads its floor, not 0
-        starts = [r.preview.t_start for r in strategy.STRATEGY_TABLE if r.uses_path_angle and r.panda_gain_curve == row.panda_gain_curve]
+        starts = [r.preview.t_start for r in strategy.STRATEGY_TABLE
+                  if r.uses_path_angle and r.preview is not None and r.panda_gain_curve == row.panda_gain_curve]
         self.assertEqual(curve.preview_time_at_start, min(starts))
         if preview.k2_table is not None:  # the row steers by the module's K2 table: the panda's is the same
           self.assertEqual((limits.GAIN_D_AXIS, curve.k2), preview.k2_table)
+        speeds_kph = preview.speeds_kph
         for mine, rows in ((curve.d_low, preview.d_low), (curve.d_high, preview.d_high)):
           for kph in range(231):
-            later = min(strategy._interp(k, preview.speeds_kph, rows) for k in range(kph, 231))
+            later = min(strategy._interp(k, speeds_kph, rows) for k in range(kph, 231))
             # never longer than the module's own (the row's tables are rounded: 122 m for 122.2), and close to it: within
             # 2 m, 2.5 on the 2024-26 F-150, whose lower distance falls from 50 m at 100 km/h to 46.9 at 130 (2.44 m
             # short at 92 km/h between the curve's points)
@@ -125,7 +129,8 @@ class TestStrategyTable(unittest.TestCase):
   def test_the_explorer_row_is_its_four_pairs(self):
     """The 2020-24 Explorer's row serves the level it was read from, an earlier level with the same
     lane-centering code, the 2023 level (run equal to the first in every path number) and the earlier level with the
-    2020 data file (other control gains and a quicker rack, every number the row carries equal, run), each with its own data file. A pair across them has no row, and the Aviator's data files on these
+    2020 data file (other control gains and a quicker rack, every number the row carries equal, run), each with its own data file. A pair across them
+    has no row, and the Aviator's data files on these
     programs are the Aviator's row."""
     row = match_strategy(PscmIdentity("M1MC-14D003-AC", "MB5C-14D007-BD")).plan
     self.assertEqual(row.vehicle, "Explorer 2020-24")
@@ -170,6 +175,7 @@ class TestStrategyTable(unittest.TestCase):
       ("LJ9C-14D003-HA", "LJ9C-14D007-KNB"))}
     self.assertEqual(len(plans), 1)
     plan = plans.pop()
+    assert plan.preview is not None  # narrows the type for ty
     self.assertEqual((plan.preview.t_start, plan.preview.t_min), (3.5, 3.5))
     self.assertEqual(M.PANDA_CURVES_T_START[plan.panda_gain_curve - 1], 3.5)
 
@@ -193,9 +199,11 @@ class TestStrategyTable(unittest.TestCase):
     aviator = plans.pop()
     self.assertEqual(aviator.vehicle, "Aviator 2020-24")
     self.assertTrue(aviator.uses_path_angle)
+    assert aviator.preview is not None  # narrows the type for ty
     self.assertEqual((aviator.preview.t_max, aviator.preview.t_min, aviator.preview.t_per_curvature, aviator.preview.t_start),
                      (5.0, 3.0, 20.0, 0.0))
     self.assertAlmostEqual(aviator.preview.preview_time(0.02, 1), 4.6)       # the Explorer's module: 4.2
+    assert explorer.preview is not None  # narrows the type for ty
     self.assertAlmostEqual(explorer.preview.preview_time(0.02, 1), 4.2)
     self.assertEqual((aviator.panda_bound, aviator.panda_gain_curve, aviator.panda_limit), (5, 2, 4))
     self.assertEqual((aviator.panda_bound, aviator.panda_gain_curve, aviator.panda_limit),
@@ -220,6 +228,7 @@ class TestStrategyTable(unittest.TestCase):
         self.assertEqual((m.reason, m.level, m.plan.vehicle), (strategy.MATCHED, SupportLevel.full, "F-150 2024-26"))
         self.assertTrue(m.plan.uses_path_angle)
         self.assertEqual((m.plan.panda_bound, m.plan.panda_gain_curve, m.plan.panda_limit), (12, 9, 1))
+        assert m.plan.preview is not None  # narrows the type for ty
         self.assertEqual((m.plan.preview.t_start, m.plan.preview.t_min, m.plan.preview.t_max), (2.1, 1.35, 2.1))
         plans.add(id(m.plan))
     self.assertEqual(len(plans), 1)
@@ -252,6 +261,7 @@ class TestStrategyTable(unittest.TestCase):
       m = match_strategy(PscmIdentity(*pair))
       if pair in early:
         self.assertEqual(m.level, SupportLevel.full)
+        assert m.plan.preview is not None  # narrows the type for ty
         self.assertIs(m.plan.preview.module, M.PREVIEW_MACHE_2021)
       else:
         self.assertEqual((m.level, m.plan.preview), (SupportLevel.curvature, None))
@@ -282,7 +292,8 @@ class TestStrategyTable(unittest.TestCase):
     self.assertEqual(match_strategy(PscmIdentity("RL14-14D003-AC", "SL34-14D007-ECD", "SL34-14D004-EB")).reason, strategy.MATCHED)
 
   def test_the_f150s_level_ba_has_its_own_row_with_path_angle(self):
-    """ML3V-14D003-BA with ML34-14D007-BDE, read off a 2021 F-150 and its whole lateral step run from start-up: the older library's law at the newer library's addresses. Its own row on that exact pair only: path
+    """ML3V-14D003-BA with ML34-14D007-BDE, read off a 2021 F-150 and its whole lateral step run from start-up: the older library's law at the newer
+    library's addresses. Its own row on that exact pair only: path
     angle on with its own panda curve, no lateral acceleration limit (its module skips its limiter, switched off in
     BDE), ramp type 3 in its steering frames (that type sets only the ramp-out the module starts itself after a bad
     frame or a fault: BA 7 to 10 Nm/s on types 0 to 2, 50 on type 3, BD's 50 on every type; a disengage ramps at the
@@ -314,7 +325,8 @@ class TestStrategyTable(unittest.TestCase):
     self.assertEqual([r.vehicle for r in M.ROWS if r.lent], [])
 
   def test_the_escapes_earlier_level_stays_on_the_fallback(self):
-    """PZ11-14D003-EA (2023-24 Escapes and Corsairs) isn't the 2025 Escape's control law: no row, whatever data file it answers, and the 2025 row's timing is its own, never the
+    """PZ11-14D003-EA (2023-24 Escapes and Corsairs) isn't the 2025 Escape's control law: no row, whatever data file it answers, and the 2025 row's
+    timing is its own, never the
     0.32 s measured on public EA drives."""
     for data_file in ("PZ11-14D007-CBD", "PZ11-14D007-EAD"):
       m = match_strategy(PscmIdentity("PZ11-14D003-EA", data_file))
@@ -323,7 +335,8 @@ class TestStrategyTable(unittest.TestCase):
     self.assertEqual(fc.vehicle, "Escape 2025")
 
   def test_lx6c_has_its_own_row_not_the_mavericks(self):
-    """LX6C-14D003-AL runs the 2022-24 Maverick's program with its own data file's numbers: its own row, by the exact pair only, path angle on as on the other older-library rows, the module's own
+    """LX6C-14D003-AL runs the 2022-24 Maverick's program with its own data file's numbers: its own row, by the exact pair only, path angle on as on
+    the other older-library rows, the module's own
     curvature rate and learner start, and no lateral acceleration limit of its own, so the panda's cap holds."""
     m = match_strategy(PscmIdentity("LX6C-14D003-AL", "LX6C-14D007-CAH"))
     maverick = match_strategy(PscmIdentity("NZ6C-14D003-AL", "NZ6C-14D007-ABD")).plan
@@ -333,6 +346,7 @@ class TestStrategyTable(unittest.TestCase):
     self.assertTrue(row.uses_path_angle)
     self.assertEqual((row.curvature_rate, row.lat_accel_limit), (0.003, None))
     # its preview: 42 m at 30 km/h on a straight, 30 m at 30 km/h past a 1,230 m radius (T at its 3.5 s floor)
+    assert row.preview is not None  # narrows the type for ty
     self.assertAlmostEqual(row.preview.preview_distance(30 / 3.6, row.preview.preview_time(0., 1)), 42., places=1)
     t = row.preview.preview_time(1 / 1230., 1)
     self.assertAlmostEqual(t, 3.5, places=2)
@@ -380,8 +394,8 @@ class TestStrategyTable(unittest.TestCase):
           if d != strategy.ANY_DATA_FILE:
             self.assertEqual(strategy.part_number(d.encode()), d)
           self.assertNotIn(s, strategy.SUPERSEDED)
-        self.assertIn(row.ramp_type, range(4))
-        self.assertIn(row.precision, (0, 1))
+        self.assertTrue(row.ramp_type in range(4))
+        self.assertTrue(row.precision in (0, 1))
         self.assertTrue(row.note)
         if row.lat_accel_limit is not None:
           self.assertEqual(len(row.lat_accel_limit.lat_accel), len(row.lat_accel_limit.speeds_kph))
@@ -404,6 +418,7 @@ class TestStrategyTable(unittest.TestCase):
         continue
       for v10 in range(620):  # to 220 km/h
         v = v10 / 10
+        assert row.preview is not None  # narrows the type for ty
         for t in (row.preview.preview_time(1., 0), row.preview.preview_time(1., 1), row.preview.t_start):
           gain = row.preview.path_angle_gain(v, t)
           self.assertLessEqual(gain, path_angle_gain_max(v, row.panda_gain_curve) + 1e-9, (row.vehicle, v, t))
@@ -413,6 +428,7 @@ class TestStrategyTable(unittest.TestCase):
     module's table by distance, 1.96 / d at 10, 20 ... 80, 100 and 150 m and straight between them, so
     at the 15 m of town speeds it is 0.147, not 1.96 / 15 = 0.131."""
     p = match_strategy(PscmIdentity("ML3V-14D003-BD", "ML34-14D007-EDL")).plan.preview
+    assert p is not None  # narrows the type for ty
     self.assertAlmostEqual(p.preview_time(0., 1), 1.8)
     self.assertAlmostEqual(p.preview_time(0., 0), 2.0)
     self.assertAlmostEqual(p.preview_time(0.01, 1), 1.35)
@@ -424,7 +440,7 @@ class TestStrategyTable(unittest.TestCase):
     # BD loads T max on its first pass (executed). The same table is in the Lightning's module, whose own model has run
     #: its row takes BD's preview, its curve and T at start
     self.assertEqual(p.t_start, p.t_max)
-    self.assertIn(("RL38-14D003-AA", "RL38-14D007-DD"), [(s.strategy, s.data_file) for s in M.PREVIEW_F150_2021.sources])
+    self.assertTrue(("RL38-14D003-AA", "RL38-14D007-DD") in [(s.strategy, s.data_file) for s in M.PREVIEW_F150_2021.sources])
     lightning = match_strategy(PscmIdentity("RL38-14D003-AA", "RL38-14D007-DD")).plan
     self.assertEqual((lightning.preview, lightning.uses_path_angle, lightning.panda_gain_curve), (p, True, 1))
 
@@ -446,7 +462,7 @@ class TestStrategyTable(unittest.TestCase):
       assert m.plan.lat_accel_limit is not None and explorer_2025.lat_accel_limit is not None  # narrows the type for ty
       self.assertEqual(m.plan.lat_accel_limit.lat_accel, explorer_2025.lat_accel_limit.lat_accel)
     self.assertIs(match_strategy(PscmIdentity("R1MC-14D003-AH", "V1MC-14D007-GAA")).plan, strategy.FALLBACK_ROW)
-    # the 2026 Mach-E (SJ9C-14D003-BA with CAA), modelled on its own, equal to the 2025's on every tick: its row
+    # the 2026 Mach-E (SJ9C-14D003-BA with CAA), modeled on its own, equal to the 2025's on every tick: its row
     mach_e_2025 = match_strategy(PscmIdentity("SJ9C-14D003-AD", "SJ9C-14D007-AAF")).plan
     m = match_strategy(PscmIdentity("SJ9C-14D003-BA", "SJ9C-14D007-CAA"))
     self.assertEqual((m.plan, m.level, m.reason), (mach_e_2025, SupportLevel.curvature, strategy.MATCHED))
@@ -455,7 +471,7 @@ class TestStrategyTable(unittest.TestCase):
 
   def test_the_transit_is_known_and_not_supported(self):
     """The 2024 Transit's module (KK21-14D003-AM) has no lane centering: 0x3D3 is not in its receive table and
-    it answers Denied whatever is sent. Its pairs are still recognised, so
+    it answers Denied whatever is sent. Its pairs are still recognized, so
     the owner is told why; nothing of its own is sent. Another level (the vans' installed -AL) has no row."""
     for data_file in ("LK41-14D007-AH", "NK41-14D007-BC"):
       m = match_strategy(PscmIdentity("KK21-14D003-AM", data_file))
@@ -485,14 +501,14 @@ class TestStrategyTable(unittest.TestCase):
   def test_each_rows_evidence_level(self):
     """The level of what each row rests on, generated with the row: data only, the path angle switch is its own input."""
     expect = {"F-150 2021-23": "executed", "Ranger 2024-25": "executed", "Mustang 2024": "executed",
-              "Explorer 2020-24": "executed",  # its lateral step modelled
-              "Aviator 2020-24": "executed",  # its lateral step modelled
-              "F-150 2024-26": "executed",  # its library and limiter modelled
+              "Explorer 2020-24": "executed",  # its lateral step modeled
+              "Aviator 2020-24": "executed",  # its lateral step modeled
+              "F-150 2024-26": "executed",  # its library and limiter modeled
               # LJ9C-GA, -FA, -HA from start-up to engaged torque
               "Mustang Mach-E 2021-22": "executed", "Mustang Mach-E 2023-24": "executed",
               # each row's own data files
               "Bronco Sport 2025": "executed", "Escape 2025": "executed", "Mustang Mach-E 2025": "executed",
-              # NZ6C-AL from power-up with ABD and CAH
+              # NZ6C-AL from power-up with NZ6C-14D007-ABD and CAH
               "Maverick 2022-24": "executed", "Corsair, Escape and Bronco Sport 2020-22": "executed",
               "Transit and E-Transit 2024": "executed",  # KK21-AM from power-up
               "Super Duty 2023": "executed", "Super Duty 2025": "executed",  # PC3C on its own
@@ -586,6 +602,7 @@ class TestFirmwareQuery(unittest.TestCase):
     m = match_car(CP)
     self.assertEqual((m.identity.strategy, m.identity.data_file, m.identity.calibration),
                      ("ML3V-14D003-BD", "ML34-14D007-EDL", "ML34-14D004-EP"))
+    assert m.row is not None  # narrows the type for ty
     self.assertEqual(m.row.vehicle, "F-150 2021-23")
     asked = {bytes(r.request[-1]): r for r in FW_QUERY_CONFIG.requests if structs.CarParams.Ecu.eps in r.whitelist_ecus}
     for did in (DID_DATA_FILE, DID_CALIBRATION):
@@ -606,7 +623,7 @@ class TestFirmwareQuery(unittest.TestCase):
       for brand in ("ford", "toyota"):
         calls.clear()
         cached.brand = brand
-        car_helpers.fingerprint(lambda *a: [], lambda *a: None, lambda *a: None, cached, None)
+        car_helpers.fingerprint(lambda wait_for_one=False: [], lambda *a: None, lambda *a: None, cached, None)
         self.assertEqual(calls, ["vin", "fw"] if brand == "ford" else [], brand)
 
   def test_a_replayed_ford_route_takes_its_cached_firmware(self):
@@ -625,7 +642,7 @@ class TestFirmwareQuery(unittest.TestCase):
            mock.patch.object(car_helpers, "can_fingerprint", lambda *a: (None, {})), \
            mock.patch.dict("os.environ", {"REPLAY": replay}):
         cached.brand = "ford"
-        out = car_helpers.fingerprint(lambda *a: [], lambda *a: None, lambda *a: None, cached, None)
+        out = car_helpers.fingerprint(lambda wait_for_one=False: [], lambda *a: None, lambda *a: None, cached, None)
         self.assertEqual(calls, queried)
         if not queried:
           self.assertEqual(len(out[3]), len(cached.carFw))
@@ -652,6 +669,7 @@ class TestLastAnswer(unittest.TestCase):
     m = match_car(CP)
     self.assertEqual((m.identity.strategy, m.identity.data_file), ("ML3V-14D003-BD", "ML34-14D007-EDL"))
     self.assertTrue(m.identity.from_last_answer)
+    assert m.row is not None  # narrows the type for ty
     self.assertEqual(m.row.vehicle, "F-150 2021-23")
     given = [fw for fw in CP.carFw if bytes(fw.request[0]) == strategy.LAST_ANSWER_MARK]
     self.assertEqual(len(given), 3)
@@ -660,7 +678,9 @@ class TestLastAnswer(unittest.TestCase):
   def test_no_answer_at_all_is_given_back(self):
     CP = self._car({})
     self.assertTrue(strategy.fill_from_last_answer(CP, self.LAST))
-    self.assertEqual(match_car(CP).row.vehicle, "F-150 2021-23")
+    row = match_car(CP).row
+    assert row is not None  # narrows the type for ty
+    self.assertEqual(row.vehicle, "F-150 2021-23")
 
   def test_an_answer_that_differs_from_the_record_gives_nothing_back(self):
     """A part number the module answered at this start that isn't the record's is a sign of new software: the record's
@@ -689,6 +709,7 @@ class TestLastAnswer(unittest.TestCase):
     self.assertTrue(strategy.fill_from_last_answer(CP, self.LAST))
     m = match_car(CP)
     self.assertEqual((m.identity.strategy, m.identity.data_file), ("ML3V-14D003-BD", "ML34-14D007-EDL"))
+    assert m.row is not None  # narrows the type for ty
     self.assertEqual(m.row.vehicle, "F-150 2021-23")
 
   def test_a_calibration_the_record_lacks_is_not_a_difference(self):

@@ -3,7 +3,8 @@
 The Ford car interface adds every steering frame pandad returns (on the bus or refused) to the list, on every Ford;
 the path controller takes them, but only on a row with path angle on. On every other Ford (a row on curvature only,
 a module without a row, which comma's stock code steers, or "Disable BP Lateral Control" on) nothing took them, and the
-list grew by one entry a steering frame, 20 a second, for as long as the car was on: 1,200 entries after 60 s. The interface keeps the last second's returns; the controller takes them at every
+list grew by one entry a steering frame, 20 a second, for as long as the car was on: 1,200 entries after 60 s. The interface keeps the last second's
+returns; the controller takes them at every
 steering frame where it reads them."""
 import unittest
 

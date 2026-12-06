@@ -35,7 +35,7 @@ class TestHostTypes(unittest.TestCase):
     member for neither an integer nor a string: the status a controller hands out before its first
     steering frame is the default one."""
     for name, value in dataclasses.asdict(host_types.LateralStatus()).items():
-      self.assertIn(type(value), (bool, int, float, str), name)
+      self.assertTrue(type(value) in (bool, int, float, str), name)
 
   def test_list_defaults_are_not_shared(self):
     a, b = host_types.LateralInputs(), host_types.LateralInputs()

@@ -12,9 +12,9 @@ class TestHealth(unittest.TestCase):
     latched for the drive). It says so for the rest of the drive, not a steering fault."""
     m = HealthMonitor()
     m.update(RequestState.denied, pscm_status(PscmState.denied))
-    self.assertIn("not configured on this truck", m.degraded_reason)
+    self.assertTrue("not configured on this truck" in m.degraded_reason)
     m.update(RequestState.off, None)
-    self.assertIn("not configured on this truck", m.degraded_reason)
+    self.assertTrue("not configured on this truck" in m.degraded_reason)
 
   def test_module_reporting_its_inputs_invalid(self):
     """Faulty while asked is the module's own word on its lane-centering inputs; while not asked it says nothing."""

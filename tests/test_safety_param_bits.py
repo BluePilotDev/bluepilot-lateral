@@ -204,7 +204,7 @@ class TestInitFordSafetyParamSp(unittest.TestCase):
         self.assertEqual(bits, firmware_bits(number))
         self.assertEqual(limits.PANDA_BOUNDS.get(number, (0, 0)), (curve, table))
         if curve:
-          self.assertIn(curve, limits.GAIN_CURVES)
+          self.assertTrue(curve in limits.GAIN_CURVES)
 
   def test_rows_send_their_own_limit_table(self):
     """A row's bound names its own executed lateral acceleration table (comma's cap for a module without one); a read
@@ -225,8 +225,10 @@ class TestInitFordSafetyParamSp(unittest.TestCase):
         self.assertEqual(bound_of(host.startup_bits(CP, FIRMWARE)), bound_bits(CP) if executed else 0)
         tables[module] = limits.LIMIT_TABLES.get(index)
     self.assertEqual(tables[F150_2021], tables[LIGHTNING])
-    self.assertEqual(set(tables[F150_2021_BA].lat_accel), {limits.MAX_LATERAL_ACCEL})  # BA: no module limit, comma's cap
-    self.assertEqual(set(tables[RANGER].lat_accel), {2.6999512})
+    ba, ranger = tables[F150_2021_BA], tables[RANGER]
+    assert ba is not None and ranger is not None  # narrows the type for ty
+    self.assertEqual(set(ba.lat_accel), {limits.MAX_LATERAL_ACCEL})  # BA: no module limit, comma's cap
+    self.assertEqual(set(ranger.lat_accel), {2.6999512})
 
   def test_other_brands_untouched(self):
     self.assertEqual(self._param_sp({}, brand="toyota"), 0)

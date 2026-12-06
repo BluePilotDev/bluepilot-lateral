@@ -59,7 +59,7 @@ class TestSettingsManifest(unittest.TestCase):
 
   def test_who_steers_is_read_at_car_init_and_never_tuning(self):
     """The two settings that choose who steers are read once, at car init (the panda is told then), and a host never
-    greys them out; every other setting is BluePilot's own lateral's tuning."""
+    grays them out; every other setting is BluePilot's own lateral's tuning."""
     from ..params.manifest import PER_FRAME_KEYS, STARTUP, TUNING_KEYS
     chooser = ("disable_BP_lat_UI", "FordPrefFirmwareLateral")
     for key in chooser:
@@ -81,7 +81,7 @@ class TestSettingsManifest(unittest.TestCase):
     """Users see FordPrefFirmwareLateral as "Database Tuning"; the key keeps its name, so a saved setting still applies."""
     setting = next(s for s in SETTINGS if s.key == "FordPrefFirmwareLateral")
     self.assertEqual(setting.label, "Database Tuning")
-    self.assertIn("database", setting.description)
+    self.assertTrue("database" in setting.description)
     self.assertNotIn("table", setting.description)
 
   def test_params_keys_lines(self):

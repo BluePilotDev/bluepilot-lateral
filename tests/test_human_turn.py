@@ -48,9 +48,8 @@ class TestDetector(unittest.TestCase):
       det.update(True, True, 10.)
       self._hold(det, frames_for(HUMAN_TURN_HOLD_S) + 5)
       self.assertTrue(det.active)
-      self.assertFalse(det.update(**{"enabled": True, "steering_pressed": True, "steering_angle_deg": 90.,
-                                     **{("steering_pressed" if k == "pressed" else "steering_angle_deg" if k == "angle" else k): v
-                                        for k, v in release.items()}}), release)
+      args = {"enabled": True, "pressed": True, "angle": 90., **release}
+      self.assertFalse(det.update(bool(args["enabled"]), bool(args["pressed"]), float(args["angle"])), release)
 
 
 class TestController(unittest.TestCase):

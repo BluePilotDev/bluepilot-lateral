@@ -49,7 +49,8 @@ from .values_ext import bound_of, firmware_control
 # path angle no faster than the row's rate, so a path angle built to the signal's range during a tight
 # turn keeps the car turning for seconds after the plan has straightened. At 1 s the hold stopped tight
 # slow turns short (a 25 m turn at 15 km/h got 0.868 of the request); at 3 s they get all of it, and the
-# recorded turns show the same wind-up as at 1 s: nothing is built while the driver steers. Hands off, an abrupt exit at 15 km/h on 20 m keeps turning 2.8 s against
+# recorded turns show the same wind-up as at 1 s: nothing is built while the driver steers. Hands off, an abrupt exit at 15 km/h on 20 m keeps
+# turning 2.8 s against
 # 2.0 s to under 10 % of the turn, and at 20 km/h on 30 m 2.25 s against 2.15 s (a model of the truck with a
 # servo fitted to drives).
 # One value for every row: per-row values widened slow tight turns
@@ -96,7 +97,8 @@ class PathController:
     self._curvature = 0.
     # our copy of the module's preview time (strategy.Preview): where the module's start-up leaves it, from when the
     # build starts, which is at or after the module starts (_preview)
-    self.preview_time = self.row.preview.t_start if self.path_angle else 0.
+    preview = self.row.preview
+    self.preview_time = preview.t_start if self.path_angle and preview is not None else 0.
     # the core's two inputs besides the car's control and state, set before each frame (layer/lateral.py):
     self.panda_lateral_allowed = True  # every panda allows lateral control
     # send one inactive frame: the panda refused a steering frame, so it restarts from zero and the controller doesn't
@@ -126,15 +128,19 @@ class PathController:
     """Our copy of the module's preview time after one steering frame of this curvature (wire steps) and
     precision bit: it falls at once with curvature and recovers at the module's rate, steering or not, as the
     module's does from when it starts."""
-    target = self.row.preview.preview_time(curvature / CURVATURE_TO_CAN, precision)
-    self.preview_time = min(target, self.preview_time + self.row.preview.t_rise * STEER_DT)
+    preview = self.row.preview
+    if preview is None:  # a row without one has no path angle (StrategyRow.uses_path_angle), so it never gets here
+      return
+    target = preview.preview_time(curvature / CURVATURE_TO_CAN, precision)
+    self.preview_time = min(target, self.preview_time + preview.t_rise * STEER_DT)
 
   def _path(self, want: float, v_ego: float, driver_steering: bool, engaging: bool = False) -> tuple[float, float, float]:
     """The path to ask for, before the panda's window: (curvature steps, path angle steps, the
     module's path angle gain in curvature steps per path angle step; 0 without path angle). engaging: the frame
     before this one was inactive, and the row's module takes the first frame after one whole (quick engage)."""
     row = self.row
-    if not self.path_angle:
+    preview = row.preview
+    if not self.path_angle or preview is None:  # path angle is only on a row with a preview (StrategyRow.uses_path_angle)
       return want, 0., 0.
     if engaging:
       # Quick engage: the module takes this frame whole once it no longer reports Active (executed per row,
@@ -148,7 +154,7 @@ class PathController:
       curvature = _clip(want, self._curvature - curvature_step, self._curvature + curvature_step)
 
     self._preview(curvature, row.precision)
-    gain = row.preview.path_angle_gain(v_ego, self.preview_time) * CURVATURE_TO_CAN / PATH_ANGLE_TO_CAN
+    gain = preview.path_angle_gain(v_ego, self.preview_time) * CURVATURE_TO_CAN / PATH_ANGLE_TO_CAN
 
     # Two parts. Taking from the curvature signal what its slow rate still holds beyond the request
     # (down to no command at all) undoes itself as the curvature signal arrives. Anything past that
@@ -178,7 +184,8 @@ class PathController:
       lc_state = status.state
     curve = GAIN_CURVES.get(self.gain_curve)
     returns = getattr(CS, "steering_returns", None)
-    if self.path_angle and returns is not None:
+    # curve: always one with path angle on (the init keeps path angle to a gain curve the library has)
+    if self.path_angle and curve is not None and returns is not None:
       # the frames the panda returned since the last frame: where its ranges and last command really are
       items = list(returns)
       del returns[:len(items)]
@@ -239,7 +246,7 @@ class PathController:
         self._preview(0., precision)
 
     msgs = self._frame(requesting, ramp_type, precision, self.last_curvature, self.last_path_angle)
-    if self.path_angle:
+    if self.path_angle and curve is not None:
       self.ledger.frame(msgs[0][1], self.last_curvature, self.last_path_angle, curve)
       self.copies, self._sent, _ = self.ledger.now(curve)
 

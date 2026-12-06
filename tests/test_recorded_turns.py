@@ -62,7 +62,7 @@ class TestRecordedTurns(unittest.TestCase):
 
   def test_the_older_librarys_row(self):
     """The 2020-24 Explorer's row on the same requests (65 s before, 4 s in one go). Its path angle
-    gain is under half the F-150's at these speeds, so cancelling what the curvature signal still
+    gain is under half the F-150's at these speeds, so canceling what the curvature signal still
     holds after a turn takes more path angle, which the module's own rate brings in more slowly."""
     r = drive(CAR.FORD_EXPLORER_MK6, EXPLORER)
     self.assertLessEqual(r["over"], 10.0, r)

@@ -316,6 +316,7 @@ class TestCommand(unittest.TestCase):
     self.assertGreater(curvature[-1], 0.004 - 4e-5)      # and curvature has it all in the end
     self.assertAlmostEqual(path_angle[-1], 0., delta=1e-3)
     # what the module is asked to steer for arrives sooner than curvature alone would bring it
+    assert row.preview is not None  # narrows the type for ty
     k2 = row.preview.path_angle_gain(12., row.preview.preview_time(0., row.precision))
     asked_after_1s = curvature[19] + k2 * path_angle[19]
     self.assertGreater(asked_after_1s, 1.3 * 20 * rate)
@@ -329,6 +330,7 @@ class TestCommand(unittest.TestCase):
     last two from power-up): there it starts at T max."""
     bp = controller(CAR.FORD_EXPLORER_MK6, EXPLORER)
     self.assertEqual(bp.preview_time, 0.)
+    assert bp.row.preview is not None  # narrows the type for ty
     self.assertAlmostEqual(bp.row.preview.path_angle_gain(100 / 3.6, bp.preview_time), 0.0475, places=4)
     run(bp, 100, curvature=0., v_ego=100 / 3.6, lat_active=False)  # 5 s, not steering
     self.assertAlmostEqual(bp.preview_time, 100 * limits.STEER_DT * 0.2)
@@ -336,22 +338,25 @@ class TestCommand(unittest.TestCase):
     self.assertAlmostEqual(bp.preview_time, 5.)
     for car, module in ((CAR.FORD_F_150_MK14, F150_2021), (CAR.FORD_MAVERICK_MK1, MAVERICK), (CAR.FORD_ESCAPE_MK4, LX6C)):
       bp = controller(car, module)
+      assert bp.row.preview is not None  # narrows the type for ty
       self.assertEqual(bp.preview_time, bp.row.preview.t_max, module)
 
   def test_the_mach_e_2021_22_row_leaves_the_modules_other_preview_terms_at_zero(self):
     """The 2021-22 Mach-E's module (LJ9C) shortens its T for three things its row's preview leaves out: a path
-    offset over 0.1 m (5 s per metre and a rate term), and 0.15 s in its control states 4
+    offset over 0.1 m (5 s per meter and a rate term), and 0.15 s in its control states 4
     and 5, which only the camera's lane-keeping request (0x3CA LkaActvStats_D2_Req 1 or 6) selects. The build sends no
     path offset and no curvature rate, and its 0x3CA carries no lane-keeping request (comma's panda refuses one and
     blocks the camera's), so the module's T is the row's. Here: an AMA car on its own curve (the eighth, through its
     bound, 11), its T at start the module's 3.5 s floor, path angle sent into a town-speed curve
     and a highway one, offset and rate always 0."""
     bp = controller(CAR.FORD_MUSTANG_MACH_E_MK1, MACHE_2021, path_angle=None)
+    assert bp.match.row is not None  # narrows the type for ty
     self.assertEqual((bp.match.row.vehicle, bp.match.level), ("Mustang Mach-E 2021-22", SupportLevel.full))
     self.assertEqual((bp.bound, bp.path_angle, bp.gain_curve, bp.limit_table, bp.preview_time), (11, True, 8, 3, 3.5))
     frames = run(bp, 200, curvature=0.01, v_ego=8.) + run(bp, 200, curvature=0.002, v_ego=30.)
     self.assertTrue(any(f[PATH_ANGLE] != 0 for f in frames))
     self.assertTrue(all(f["LatCtlPathOffst_L_Actl"] == 0 and f["LatCtlCrv_NoRate2_Actl"] == 0 for f in frames))
+    assert bp.row.preview is not None  # narrows the type for ty
     self.assertGreaterEqual(bp.preview_time, bp.row.preview.t_min)
 
   def test_curvature_moves_at_the_rows_rate_and_no_faster(self):
@@ -428,6 +433,7 @@ class TestCommand(unittest.TestCase):
     frame, rounded to whole wire steps."""
     bp = controller(module=F150_2021)
     step = bp.row.curvature_rate * limits.STEER_DT
+    assert bp.row.preview is not None  # narrows the type for ty
     gain = bp.row.preview.path_angle_gain(20., bp.row.preview.preview_time(0., 1))
     one_step_of_path_angle = gain / limits.PATH_ANGLE_TO_CAN
     for beyond, expected in ((0.4 * one_step_of_path_angle, 0), (0.9 * one_step_of_path_angle, 1), (3.2 * one_step_of_path_angle, 3)):

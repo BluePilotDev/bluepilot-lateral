@@ -2,6 +2,7 @@
 its safety bits ride, its adapter (hosts/), and its libsafety setters. Detected from the host's opendbc, so
 the same tests run on every host (HOSTS.md, "Running the tests")."""
 import importlib.util
+from typing import Any
 
 from ...car import structs
 
@@ -50,7 +51,7 @@ else:
 __all__ = ["BluePilotLateral", "CarControlX", "params_from_cc"]
 
 
-def init_car(CP, CP_X, params_dict: dict[str, str]) -> None:
+def init_car(CP, CP_X, params_dict: dict[str, Any]) -> None:
   """The host's car-init hook on its own structs (sunnypilot only: the simulation in sim.py)."""
   init_ford_lateral_sp(CP, CP_X, params_dict)
 

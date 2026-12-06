@@ -16,6 +16,7 @@ are replaced here by BluePilot's own:
 import math
 import random
 import unittest
+from typing import Any
 
 import numpy as np
 
@@ -32,7 +33,7 @@ from ...tests import host
 from .ford_bluepilot_common import (
   BoundCap, curve_param, firmware_param, limit_param, bound_lat_accel, table_lat_accel,
   BluePilotLateralOn, CURVATURE_TO_CAN, PATH_ANGLE_TO_CAN, Ranges, accel_cap_can, accepted, gain_can, implied_can, jerk_step_can, pause,
-  frame_steps, settled, init_hold_over, INIT_HOLD_US, reset_measurement_band_off,
+  frame_steps, settled, init_hold_over, INIT_HOLD_US, reset_measurement_band_off, ford_harness,
 )
 
 SPEEDS = (0.5, 3.0, 8.0, 10.5, 15.0, 20.0, 25.0, 30.0, 38.0)
@@ -453,7 +454,7 @@ class TestFordBluePilotGainCurves(BoundCap, unittest.TestCase):
   bound_lat_accel) and the jerk limit the same whichever curve applies; the module's rate is its own."""
 
   def setUp(self):
-    self.h = test_ford.TestFordCANFDStockSafety("test_steer_allowed")
+    self.h = ford_harness(test_ford.TestFordCANFDStockSafety)
     self.h.packer = CANPackerSafety("ford_lincoln_base_pt")
     self.h.safety = libsafety_py.libsafety
     self._cap_curve = None
@@ -665,7 +666,8 @@ class TestFordBluePilotGainCurves(BoundCap, unittest.TestCase):
     cap, jerk, g = accel_cap_can(self.lat_accel(v_min), v_min), jerk_step_can(v_min), float(gain_can(v_min, curve))
     c_curve = limits.GAIN_CURVES[curve]
     rates = (c_curve.curvature_rate * CURVATURE_TO_CAN, c_curve.path_angle_rate * PATH_ANGLE_TO_CAN)  # steps a second
-    mirror, module = Ranges(curve), {"copy": [0., 0.], "read": (0, 0), "most": 0.}
+    mirror = Ranges(curve)
+    module: dict[str, Any] = {"copy": [0., 0.], "read": (0, 0), "most": 0.}  # the module's copies, what it read, the most it steered for
 
     def run_module(dt: float):
       for _ in range(round(dt / 0.001)):
@@ -743,7 +745,7 @@ class TestFordBluePilotTimedSender(unittest.TestCase):
   LAW_MS = 8
 
   def setUp(self):
-    self.h = test_ford.TestFordCANFDStockSafety("test_steer_allowed")
+    self.h = ford_harness(test_ford.TestFordCANFDStockSafety)
     self.h.packer = CANPackerSafety("ford_lincoln_base_pt")
     self.h.safety = libsafety_py.libsafety
 
@@ -765,14 +767,16 @@ class TestFordBluePilotTimedSender(unittest.TestCase):
     v_min = float(h.safety.get_vehicle_speed_min())
     cap, jerk, g = accel_cap_can(bound_lat_accel(curve, v_min), v_min), jerk_step_can(v_min), float(gain_can(v_min, curve))
     rates = (limits.GAIN_CURVES[curve].curvature_rate * CURVATURE_TO_CAN / 1000., limits.GAIN_CURVES[curve].path_angle_rate * PATH_ANGLE_TO_CAN / 1000.)
-    s = {"ms": 0, "copy": [0., 0.], "read": (0, 0), "sent": (0, 0), "pos": [0., 0.], "ts": 0, "most": 0.}
+    s: dict[str, Any] = {"ms": 0, "copy": [0., 0.], "read": (0, 0), "sent": (0, 0), "pos": [0., 0.], "ts": 0, "most": 0.}
 
     def pos(at_ms: int) -> tuple[float, float]:
       """The sender's replay of where the panda places the copies, at this time."""
       dt = at_ms - s["ts"]
       if ranges:
-        return tuple(max(s["pos"][i] - rates[i] * dt, s["sent"][i], 0) for i in range(2))
-      return tuple(s["pos"][i] + float(np.clip(s["sent"][i] - s["pos"][i], -rates[i] * dt, rates[i] * dt)) for i in range(2))
+        ends = [float(max(s["pos"][i] - rates[i] * dt, s["sent"][i], 0)) for i in range(2)]
+      else:
+        ends = [s["pos"][i] + float(np.clip(s["sent"][i] - s["pos"][i], -rates[i] * dt, rates[i] * dt)) for i in range(2)]
+      return ends[0], ends[1]
 
     def wait_until(ms: int):
       while s["ms"] < ms:
@@ -850,7 +854,7 @@ class TestFordBluePilotModuleCopies(BoundCap, unittest.TestCase):
   SPEEDS = (5., 8., 12., 16., 20., 25., 30.)  # m/s
 
   def setUp(self):
-    self.h = test_ford.TestFordCANFDStockSafety("test_steer_allowed")
+    self.h = ford_harness(test_ford.TestFordCANFDStockSafety)
     self.h.packer = CANPackerSafety("ford_lincoln_base_pt")
     self.h.safety = libsafety_py.libsafety
     self._cap_curve = None
@@ -928,7 +932,7 @@ class TestFordBluePilotModuleInRanges(BoundCap, unittest.TestCase):
   and of the cap."""
 
   def setUp(self):
-    self.h = test_ford.TestFordCANFDStockSafety("test_steer_allowed")
+    self.h = ford_harness(test_ford.TestFordCANFDStockSafety)
     self.h.packer = CANPackerSafety("ford_lincoln_base_pt")
     self.h.safety = libsafety_py.libsafety
     self._cap_curve = None
@@ -1017,7 +1021,7 @@ class TestFordBluePilotBit(unittest.TestCase):
   """The BP_LATERAL startup bit selects which check runs, and the numbers on both sides agree."""
 
   def setUp(self):
-    self.h = test_ford.TestFordCANFDStockSafety("test_steer_allowed")
+    self.h = ford_harness(test_ford.TestFordCANFDStockSafety)
     self.h.packer = CANPackerSafety("ford_lincoln_base_pt")
     self.h.safety = libsafety_py.libsafety
 
@@ -1083,7 +1087,7 @@ class TestFordBluePilotCurveLimit(unittest.TestCase):
   SPEEDS = (16.0, 25.0, 45.0)
 
   def setUp(self):
-    self.harnesses = {True: test_ford.TestFordCANFDStockSafety("test_steer_allowed"), False: test_ford.TestFordLongitudinalSafety("test_steer_allowed")}
+    self.harnesses = {True: ford_harness(test_ford.TestFordCANFDStockSafety), False: ford_harness(test_ford.TestFordLongitudinalSafety)}
     for h in self.harnesses.values():
       h.packer = CANPackerSafety("ford_lincoln_base_pt")
       h.safety = libsafety_py.libsafety
@@ -1188,7 +1192,7 @@ class TestFordBluePilotRefusedFrame(BoundCap, unittest.TestCase):
   MODULE_TIMEOUT_MS = 1019  # BD: the last frame steered for this long after it arrives, then control ends (executed)
 
   def setUp(self):
-    self.h = test_ford.TestFordCANFDStockSafety("test_steer_allowed")
+    self.h = ford_harness(test_ford.TestFordCANFDStockSafety)
     self.h.packer = CANPackerSafety("ford_lincoln_base_pt")
     self.h.safety = libsafety_py.libsafety
     self._cap_curve = None
@@ -1293,7 +1297,7 @@ class TestFordBluePilotSpeedMismatch(unittest.TestCase):
   V_TRUE = 30.
 
   def setUp(self):
-    self.h = test_ford.TestFordCANFDStockSafety("test_steer_allowed")
+    self.h = ford_harness(test_ford.TestFordCANFDStockSafety)
     self.h.packer = CANPackerSafety("ford_lincoln_base_pt")
     self.h.safety = libsafety_py.libsafety
 
@@ -1313,15 +1317,15 @@ class TestFordBluePilotSpeedMismatch(unittest.TestCase):
     host.set_safety_param(s, param_sp)
     s.set_mads_params(mads, False, False)
     s.set_heartbeat_engaged_mads(True)
-    st = {"us": 0, "n": 0, "v202": self.V_TRUE, "hist": [self.V_TRUE, self.V_TRUE], "low_seen": False}
+    st: dict[str, Any] = {"us": 0, "n": 0, "v202": self.V_TRUE, "history": [self.V_TRUE, self.V_TRUE], "low_seen": False}
 
     def step10(v415: float):
       st["us"] += 10_000
       st["n"] += 1
       s.set_timer(st["us"])
-      st["hist"].append(v415)
+      st["history"].append(v415)
       k = 0.01 / (0.05 + 0.01)
-      st["v202"] = self.V_TRUE if fault == "held" else k * st["hist"].pop(0) + (1 - k) * st["v202"]
+      st["v202"] = self.V_TRUE if fault == "held" else k * st["history"].pop(0) + (1 - k) * st["v202"]
       if st["n"] % 2 == 0:
         h._rx(h._speed_msg(v415))
         st["low_seen"] |= v415 < self.V_TRUE
@@ -1413,7 +1417,7 @@ class TestFordBluePilotInitHold(unittest.TestCase):
   the cap is read at zero speed, and the module may still steer for what it was sent before."""
 
   def setUp(self):
-    self.h = test_ford.TestFordCANFDStockSafety("test_steer_allowed")
+    self.h = ford_harness(test_ford.TestFordCANFDStockSafety)
     self.h.packer = CANPackerSafety("ford_lincoln_base_pt")
     self.h.safety = libsafety_py.libsafety
 

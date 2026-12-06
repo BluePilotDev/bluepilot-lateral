@@ -93,14 +93,18 @@ class TestLimits(unittest.TestCase):
     w = window(round(cap + 20.), 5, v, True, 1, limits.Copies(0., round(cap + 20.), 0., 5.))
     cmd = fit_path(cap - 100., 50., w)
     # BACK_LEAD_FRAMES of the module's rate under where the copy can be, and no path angle added
+    assert w.wide is not None  # narrows the type for ty
     self.assertLessEqual(cmd.curvature, w.wide.curvature_high - lead)
     self.assertGreaterEqual(cmd.curvature, w.wide.curvature_high - lead - 1)
+    assert w.narrow is not None  # narrows the type for ty
     self.assertLessEqual(cmd.path_angle, w.narrow.path_angle_high)
     # and on the other side
     w = window(-round(cap + 20.), -5, v, True, 1, limits.Copies(-round(cap + 20.), 0., -5., 0.))
     cmd = fit_path(-cap + 100., -50., w)
+    assert w.wide is not None  # narrows the type for ty
     self.assertGreaterEqual(cmd.curvature, w.wide.curvature_low + lead)
     self.assertLessEqual(cmd.curvature, w.curvature_high + 1)  # the jerk step, where it is less than the lead
+    assert w.narrow is not None  # narrows the type for ty
     self.assertGreaterEqual(cmd.path_angle, w.narrow.path_angle_low)
 
   def test_what_the_copies_steer_for_stays_under_the_cap(self):
@@ -109,10 +113,12 @@ class TestLimits(unittest.TestCase):
     v = 20.
     cap = limits.max_lateral_accel(True) / v ** 2 * limits.CURVATURE_TO_CAN
     w = window(round(cap) - 40, 30, v, True, 1, limits.Copies(0., round(cap) - 40., 0., 30.))
+    assert w.wide is not None  # narrows the type for ty
     self.assertLessEqual(fit_path(cap, 30., w).curvature, cap - w.gain * w.wide.path_angle_high)
     # a curvature range that reaches the cap leaves a path angle only what the cap allows beside it
     w = window(round(cap) - 1, 0, v, True, 1, limits.Copies(0., round(cap) - 1., 0., 0.))
     cmd = fit_path(cap - 1., 100., w)
+    assert w.wide is not None  # narrows the type for ty
     self.assertLessEqual(max(w.wide.curvature_high, cmd.curvature) + w.gain * cmd.path_angle, cap)
 
   def test_no_curve_no_gain(self):
@@ -152,7 +158,9 @@ class TestLimits(unittest.TestCase):
     def numbers(text):
       return tuple(float(x) for x in re.findall(r"-?[0-9]+\.[0-9]+", text))
     header = (safety / "ford_limit_tables.h").read_text()
-    self.assertEqual(int(re.search(r"FORD_BP_LIMIT_TABLE_COUNT ([0-9]+)", header)[1]), len(limits.LIMIT_TABLES))
+    count = re.search(r"FORD_BP_LIMIT_TABLE_COUNT ([0-9]+)", header)
+    assert count is not None  # narrows the type for ty
+    self.assertEqual(int(count[1]), len(limits.LIMIT_TABLES))
     tables = re.findall(r"\.speeds = \{([^}]*)\}, \\\s*\.lat_accel = \{([^}]*)\}", header)
     self.assertEqual(len(tables), len(limits.LIMIT_TABLES))
     for index, (speeds, lat_accel) in enumerate(tables, start=1):
@@ -163,7 +171,7 @@ class TestLimits(unittest.TestCase):
       self.assertEqual(table.speeds_kph[0], 0.)  # the panda's lookup starts at the first point (lateral.h ford_bp_limit_at)
       self.assertTrue(all(b <= a for a, b in zip(table.lat_accel, table.lat_accel[1:], strict=False)), index)
     ford = (safety / "ford.h").read_text()
-    self.assertIn("((limit >= 1U) && (limit <= FORD_BP_LIMIT_TABLE_COUNT)) ? &FORD_BP_LIMIT_TABLES[limit - 1U] : NULL;", ford)
+    self.assertTrue("((limit >= 1U) && (limit <= FORD_BP_LIMIT_TABLE_COUNT)) ? &FORD_BP_LIMIT_TABLES[limit - 1U] : NULL;" in ford)
     for row in strategy.STRATEGY_TABLE:
       if row.panda_limit:
         self.assertEqual(row.evidence, "executed", row.vehicle)
@@ -191,7 +199,7 @@ class TestLimits(unittest.TestCase):
     # steers falls to the bound-0 cap
     for row in strategy.STRATEGY_TABLE:
       if row.level in (SupportLevel.full, SupportLevel.curvature):
-        self.assertIn(row.panda_limit, limits.LIMIT_TABLES, row.vehicle)
+        self.assertTrue(row.panda_limit in limits.LIMIT_TABLES, row.vehicle)
     ba = next(row for row in strategy.STRATEGY_TABLE if row.vehicle == "F-150 2021-23, level BA")
     self.assertEqual(limits.max_lateral_accel(True, ba.panda_limit, 30.), limits.MAX_LATERAL_ACCEL)
 
@@ -206,8 +214,10 @@ class TestLimits(unittest.TestCase):
     def numbers(text):
       return tuple(float(x) for x in re.findall(r"-?[0-9]+\.[0-9]+", text))
     header = (safety / "ford_gain_curves.h").read_text()
-    self.assertEqual(numbers(re.search(r"#define FORD_BP_GAIN_D_AXIS_INIT \{([^}]*)\}", header)[1]), limits.GAIN_D_AXIS)
-    self.assertEqual(int(re.search(r"FORD_BP_GAIN_CURVE_COUNT ([0-9]+)", header)[1]), len(limits.GAIN_CURVES))
+    d_axis, count = re.search(r"#define FORD_BP_GAIN_D_AXIS_INIT \{([^}]*)\}", header), re.search(r"FORD_BP_GAIN_CURVE_COUNT ([0-9]+)", header)
+    assert d_axis is not None and count is not None  # narrows the type for ty
+    self.assertEqual(numbers(d_axis[1]), limits.GAIN_D_AXIS)
+    self.assertEqual(int(count[1]), len(limits.GAIN_CURVES))
     field = r"\.{} = \{{([^}}]*)\}}, \\\s*"
     pattern = (r"\.curvature_rate = ([0-9.]+), \\\s*\.path_angle_rate = ([0-9.]+), \\\s*" +
                r"\.preview_time_min = ([0-9.]+), \\\s*\.preview_time_at_start = ([0-9.]+), \\\s*\.margin = ([0-9.]+), \\\s*" +
@@ -219,9 +229,9 @@ class TestLimits(unittest.TestCase):
                                         float(at_start), float(margin)), limits.GAIN_CURVES[index])
     # ford_bp_init picks curve n (1-based) by the startup bits, and none outside them
     ford = (safety / "ford.h").read_text()
-    self.assertIn("(curve >= 1U) && (curve <= FORD_BP_GAIN_CURVE_COUNT)", ford)
-    self.assertIn("BP_HOST_STATE.path_check.curve = path_angle ? &FORD_BP_GAIN_CURVES[curve - 1U] : NULL;", ford)
-    self.assertIn("FORD_BP_GAIN_CURVES[FORD_BP_GAIN_CURVE_COUNT] = FORD_BP_GAIN_CURVES_INIT;", ford)
+    self.assertTrue("(curve >= 1U) && (curve <= FORD_BP_GAIN_CURVE_COUNT)" in ford)
+    self.assertTrue("BP_HOST_STATE.path_check.curve = path_angle ? &FORD_BP_GAIN_CURVES[curve - 1U] : NULL;" in ford)
+    self.assertTrue("FORD_BP_GAIN_CURVES[FORD_BP_GAIN_CURVE_COUNT] = FORD_BP_GAIN_CURVES_INIT;" in ford)
     # every row with path angle on bounds by the curve made from its own module's numbers
     for row in strategy.STRATEGY_TABLE:
       if row.uses_path_angle:
@@ -265,6 +275,7 @@ class TestLimits(unittest.TestCase):
       curve, preview = limits.GAIN_CURVES[row.panda_gain_curve], row.preview
       # from the module's T when it starts (0 on the 2020-24 Explorer, executed; 0 where the start-up was not
       # run), through its floor, to its T max
+      assert preview is not None  # narrows the type for ty
       start = min(preview.t_start, preview.t_min)
       for t in (start, preview.t_min, (preview.t_min + preview.t_max) / 2, preview.t_max):
         for v10 in range(0, 650, 5):
@@ -279,6 +290,7 @@ class TestLimits(unittest.TestCase):
             module = limits._interp(d, limits.GAIN_D_AXIS, curve.k2)
             at_v = module if at_v is None else at_v
             self.assertLessEqual(module, bound * (1 + 1e-3), (row.vehicle, t, v_kph, u10 / 10 * 3.6))
+          assert at_v is not None  # narrows the type for ty
           if t == start and start == min(curve.preview_time_min, curve.preview_time_at_start):
             close = 1.61 if row.vehicle == "F-150 2024-26" and v_kph < 30. else 1.08
             self.assertLessEqual(bound, at_v * close, (row.vehicle, v_kph))
@@ -289,7 +301,7 @@ class TestLimits(unittest.TestCase):
     import re
     from pathlib import Path
     lateral = (Path(__file__).resolve().parents[1] / "safety" / "lateral.h").read_text()
-    self.assertIn("* curve->margin;", lateral)
+    self.assertTrue("* curve->margin;" in lateral)
     self.assertNotIn("BP_GAIN_CURVE_MARGIN", lateral)
     self.assertIsNone(re.search(r"static const float BP_GAIN[A-Z_]*MARGIN", lateral))
     for index, curve in limits.GAIN_CURVES.items():
@@ -344,7 +356,7 @@ class TestLimits(unittest.TestCase):
     # every row with path angle has its basis, on its own curve
     for row in strategy.STRATEGY_TABLE:
       if row.uses_path_angle:
-        self.assertIn(row.vehicle, [v for v, _, _ in limits.module_tables.PANDA_CURVES_MARGIN_BASIS[row.panda_gain_curve - 1]])
+        self.assertTrue(row.vehicle in [v for v, _, _ in limits.module_tables.PANDA_CURVES_MARGIN_BASIS[row.panda_gain_curve - 1]])
 
   def test_the_windows_gain_is_never_under_the_pandas_on_a_curve(self):
     for curve in limits.GAIN_CURVES:

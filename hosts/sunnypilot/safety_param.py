@@ -3,6 +3,8 @@ BluePilot: car init on sunnypilot (HOSTS.md): the steering module's part numbers
 startup safety bits onto CarParamsSP. Its own module, so car init imports only what it needs, not the
 whole lateral.
 """
+from typing import Any
+
 from ....car import structs
 from ...core.strategy import fill_from_last_answer, match_car
 from ...core.values_ext import ford_lateral_flags, ford_safety_param
@@ -14,7 +16,7 @@ from ...params.manifest import startup_value
 LAST_ANSWER_PARAM = "FordLateralSupport"
 
 
-def init_ford_lateral_sp(CP: structs.CarParams, CP_SP: structs.CarParamsSP, params_dict: dict[str, str]) -> None:
+def init_ford_lateral_sp(CP: structs.CarParams, CP_SP: structs.CarParamsSP, params_dict: dict[str, Any]) -> None:
   """Called from sunnypilot's setup_interfaces at car init, after the firmware query (CP.carFw: the steering
   module's F188, F10A and F124, never cached for a Ford; the ones it last answered on this car are given back when
   it missed them), sets the startup bits from the settings and the row. With "Database Tuning" on, a module the table marks not

@@ -67,7 +67,7 @@ MAX_LATERAL_JERK = 3.0 + (ACCELERATION_DUE_TO_GRAVITY * AVERAGE_ROAD_ROLL)      
 #   - the six speed samples the cap is read at are in (they are zero until then): 120 ms at 0x415's 20 ms (comma's
 #     six-sample rule, compiled; the 20 ms period logged on every Ford).
 # 28 + 120 ms, rounded up to 150 ms (the 2 ms a choice). Not executed: the receive chains of P1MC,
-# M1MC / L1MC, NZ6C and LX6C, a chain that held a frame longer than modelled would steer
+# M1MC / L1MC, NZ6C and LX6C, a chain that held a frame longer than modeled would steer
 # for its last frame longer. Before, the hold was 2 s, a choice.
 # The gate is time since the first admitted inactive frame: neither the received speed samples nor the module's
 # readiness is an input to it
@@ -190,7 +190,8 @@ GAIN_CURVES: dict[int, GainCurve] = {index: GainCurve.from_module(m, t, margin) 
 #     truncated to 1/64 km/h. So it is under the panda's only by that truncation and by the age of the sample it
 #     holds: the panda's over the module's is at most (v + a * age) / (v - 1/64 km/h) (module_speed_allowance):
 #     1.068 at 5 km/h, 1.017 at 20, 1.003 at 120. Not executed: the age, 30 ms, at 3 m/s^2 (the operating system's
-#     timing was not run); that the cell the module keeps the brake module's speed in is that signal (modelled); below about 5 km/h; a truck configured without the brake module's speed (no stability
+#     timing was not run); that the cell the module keeps the brake module's speed in is that signal (modeled); below about 5 km/h; a truck
+#     configured without the brake module's speed (no stability
 #     control); every program but BD. Where it is not executed the allowance stays this project's choice, 6 %.
 # Each curve has its own margin (module_tables.PANDA_CURVES_MARGIN, generated with what it rests on per row,
 # PANDA_CURVES_MARGIN_BASIS): the least that covers every row on the curve, rounded up to the hundredth. With BD's executed

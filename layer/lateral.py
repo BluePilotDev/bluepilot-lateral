@@ -110,7 +110,7 @@ class BluePilotLateral(PathController):
     classic/ rate-limits from (bp-dev's car controller kept it); None: the last this returned."""
     if self.classic is not None:
       last = self._classic_curvature_last if apply_curvature_last is None else apply_curvature_last
-      msgs, self._classic_curvature_last = self._step_classic(CC, CS, last)
+      msgs, self._classic_curvature_last = self._step_classic(self.classic, CC, CS, last)
       return msgs, self._classic_curvature_last
     blocked = getattr(CS, "steering_tx_blocked", None)
     if blocked is not None:
@@ -130,10 +130,10 @@ class BluePilotLateral(PathController):
                                      self.lat_accel_limit)
     return msgs, commanded
 
-  def _step_classic(self, CC, CS, apply_curvature_last: float):
+  def _step_classic(self, classic: ClassicLateral, CC, CS, apply_curvature_last: float):
     """classic/'s steering frame, with firmware control's health check and steering-limit alert on the module's own
     status (they read what the module says, not its firmware)."""
-    msgs, commanded = self.classic.step_lateral(CC, CS, CC.actuators, apply_curvature_last)
+    msgs, commanded = classic.step_lateral(CC, CS, CC.actuators, apply_curvature_last)
     status = getattr(CS, "pscm_status", None)
     limit = getattr(CS, "pscm_limit", None)
     if limit is None and status is not None:
@@ -143,11 +143,11 @@ class BluePilotLateral(PathController):
       lc_state = status.state
     if not CC.latActive:
       state = RequestState.off
-    elif self.classic.human_turn_paused:
+    elif classic.human_turn_paused:
       state = RequestState.driver_turn
-    elif not self.classic.panda_lateral_allowed:
+    elif not classic.panda_lateral_allowed:
       state = RequestState.waiting_panda
-    elif not self.classic.lat_active:
+    elif not classic.lat_active:
       state = RequestState.off  # the stall blip's inactive pulse (angle mode)
     elif status is not None and status.state == PscmState.denied:
       state = RequestState.denied
@@ -163,7 +163,7 @@ class BluePilotLateral(PathController):
     self._limit_frames = self._limit_frames + 1 if at_limit else 0
     measured = -CS.out.yawRate / max(CS.out.vEgoRaw, 0.1)
     self.last_curvature = round(commanded * CURVATURE_TO_CAN)
-    self.last_path_angle = round(-self.classic.path_angle * PATH_ANGLE_TO_CAN)
+    self.last_path_angle = round(-classic.path_angle * PATH_ANGLE_TO_CAN)
     # no lateral acceleration limit for the planner: classic/ keeps openpilot's own (0, as on the stock path)
     self._status = self._make_status(state, status, float(CC.actuators.curvature), commanded, measured, False, 0.)
     return msgs, commanded

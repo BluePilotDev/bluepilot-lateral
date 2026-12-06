@@ -10,6 +10,7 @@ that keeps the two layers together when someone edits a limit on either side.
 import math
 import random
 import unittest
+from typing import Any
 
 from ....car.ford.values import CAR
 from ...core import limits, strategy
@@ -72,7 +73,7 @@ class TestFordBluePilotWindow(unittest.TestCase):
     """The scenario on every car in CARS, with stock on the host's stock path too, and with classic on BluePilot's own
     lateral (a module without a row, NO_ROW_CARS) too. classic False: a scenario bp-dev's own lateral fails as bp-dev
     does (test_ford_bluepilot_classic_window.py pins it)."""
-    runs = [(car, module, path_angle, FIRMWARE) for car, module, path_angle in CARS]
+    runs: list[tuple[Any, tuple[str, str] | None, bool | None, dict]] = [(car, module, path_angle, FIRMWARE) for car, module, path_angle in CARS]
     if stock:
       runs += [(car, module, None, STOCK) for car, module in STOCK_CARS]
       if classic:
@@ -342,7 +343,7 @@ class TestFordBluePilotWindow(unittest.TestCase):
         sim.run(v, 0., 0., lat_active=False)
       for i in range(steps):
         event(sim, i)
-        frames = sim.run(v, curvature, curvature, deliver=not getattr(sim, 'lose_now', False))
+        frames = sim.run(v, curvature, curvature, deliver=not sim.lose_now)
         sim.lose_now = False
         for f in sim.frames[seen:]:
           d = decode((0x3D6 if sim.canfd else 0x3D3, f.dat, 0))
@@ -530,7 +531,9 @@ class TestWindowCoversTheTable(unittest.TestCase):
 
   def test_every_switched_on_row_runs_in_the_window(self):
     """A row switched on in the table and missing from SWITCHED_ON would ship path angle the window test never ran."""
-    covered = {strategy.match_strategy(strategy.PscmIdentity(*module)).row.vehicle for _, module, _ in SWITCHED_ON}
+    rows = [strategy.match_strategy(strategy.PscmIdentity(*module)).row for _, module, _ in SWITCHED_ON]
+    self.assertTrue(None not in rows)
+    covered = {row.vehicle for row in rows if row is not None}
     self.assertEqual(covered, {row.vehicle for row in strategy.STRATEGY_TABLE if row.uses_path_angle})
 
 

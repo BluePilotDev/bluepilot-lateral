@@ -8,6 +8,8 @@ BluePilot: shared harness for the Ford lateral safety tests. Not a test module (
     tests assert the exact wire step on both x86 and ARM runners; Ranges: the panda's ranges of the module's copies,
     replayed from the frames it accepted.
 """
+from typing import TYPE_CHECKING
+
 import numpy as np
 
 from ....safety.tests.libsafety import libsafety_py
@@ -103,7 +105,7 @@ def accepted(curvature: int, path_angle: int, last_curvature: int, last_path_ang
   c, p, half_cap = f32(curvature), f32(path_angle), f32(cap) + f32(0.5)
   high = f32(max(hc, c) + f32(g * max(hp, p)))
   low = f32(min(lc, c) + f32(g * min(lp, p)))
-  return frame and high <= max(half_cap, f32(hc + f32(g * hp))) and low >= min(-half_cap, f32(lc + f32(g * lp)))
+  return bool(frame and high <= max(half_cap, f32(hc + f32(g * hp))) and low >= min(-half_cap, f32(lc + f32(g * lp))))
 
 
 def settled(curvature: int, path_angle: int) -> tuple[float, float, float, float]:
@@ -204,6 +206,12 @@ def pause(test) -> None:
   test.__class__.lat_ctl_frame = (test.lat_ctl_frame + 300) % 80000
 
 
+def ford_harness(cls: "type[_FordSafetyTest]", method: str = "test_steer_allowed") -> "_FordSafetyTest":
+  """One of upstream's Ford test classes as a harness for its message helpers, not run as a test. Through a type[...]:
+  upstream leaves MADS's _acc_state_msg unimplemented on Ford, which unittest never calls here."""
+  return cls(method)
+
+
 INIT_HOLD_US = int(limits.INIT_HOLD * 1e6)
 
 
@@ -219,7 +227,14 @@ def init_hold_over(test) -> None:
   type(test).lat_ctl_frame = INIT_HOLD_US // int(1e6 / test.LATERAL_FREQUENCY) + 1
 
 
-class BluePilotLateralOn:
+if TYPE_CHECKING:
+  # the mixin runs over upstream's Ford test classes: their helpers (_tx, the assert methods) are what it calls
+  from ....safety.tests.test_ford import TestFordSafetyBase as _FordSafetyTest
+else:
+  _FordSafetyTest = object
+
+
+class BluePilotLateralOn(_FordSafetyTest):
   """Mixin for upstream's Ford test classes: BluePilot's check instead of the stock one.
 
   Class names must start with 'TestFord': common.py's cross-mode TX sweep only skips Ford-vs-Ford

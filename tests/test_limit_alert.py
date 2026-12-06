@@ -6,6 +6,7 @@ import unittest
 from itertools import pairwise
 from pathlib import Path
 
+from ...car.ford.carcontroller import CarController as FordCarController
 from ...car.ford.values import CAR
 from ..core.limits import STEER_DT
 from ..host_types import PscmState
@@ -73,7 +74,8 @@ class TestLimitAlert(unittest.TestCase):
 class TestLimitAlertOnTheDrive(unittest.TestCase):
   def test_the_motorway_curve(self):
     """A drive (2021 Explorer L1MC-14D003-AL with MB5C-14D007-BA): a 102 km/h curve
-    taken hands off, where the module reported its torque limit for 8 s and the driver got no alert. Its own 0x417 frames through the real Ford car interface and car controller, every 10 ms.
+    taken hands off, where the module reported its torque limit for 8 s and the driver got no alert. Its own 0x417 frames through the real Ford car
+    interface and car controller, every 10 ms.
     The status flickers between 1 and 2 from 935.17 s, holds 2 for 0.74 s from 935.90 s and for 5.94 s from 936.83 s,
     then flickers under the dwell. The controller reads it on its
     steering frames (every 50 ms), so a dip to 1 shorter than that can fall between two of them: over the five phases
@@ -95,7 +97,9 @@ class TestLimitAlertOnTheDrive(unittest.TestCase):
     CP_SP = CarInterface.get_non_essential_params_sp(CP, CAR.FORD_EXPLORER_MK6)
     host.init_car(CP, CP_SP, FIRMWARE)  # the host's car init: firmware control on, as on the drive
     CI = CarInterface(CP, CP_SP)
-    self.assertTrue(CI.CC.bp.active)
+    cc = CI.CC
+    assert isinstance(cc, FordCarController)  # narrows the type for ty: the Ford car controller carries the library
+    self.assertTrue(cc.bp.active)
     CC = CarControl.new_message()
     CC.latActive = True
     CC.actuators.curvature = 0.0025  # about 2 m/s^2 at 28.5 m/s, the request on the curve
@@ -109,7 +113,7 @@ class TestLimitAlertOnTheDrive(unittest.TestCase):
         i += 1
       CI.update([(step * 1_000_000, sends)])
       CI.apply(CC.as_reader(), CarControlSP(), step * 1_000_000)
-      alert.append((t, CI.CC.bp.status().pscmLimitAlert))
+      alert.append((t, cc.bp.status().pscmLimitAlert))
 
     def on(a, b):
       return [x for t, x in alert if a <= t < b]

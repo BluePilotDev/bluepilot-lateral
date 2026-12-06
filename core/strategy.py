@@ -252,7 +252,7 @@ class StrategyRow:
   # (core/module_tables.py). None: it has none, or it wasn't read.
   lat_accel_limit: ModuleLimit | None = None
   # What the row's numbers rest on: 'executed' (its lateral step checked against a model of the module), 'read' (its
-  # numbers measured, its step not modelled) or 'unread' (not measured); generated with the row (module_tables.ModuleRow)
+  # numbers measured, its step not modeled) or 'unread' (not measured); generated with the row (module_tables.ModuleRow)
   evidence: str = "unread"
   # Which of the panda's lateral acceleration tables caps the curvature on CAN FD (core/limits.py LIMIT_TABLES, the
   # module's own executed limit, or comma's cap where it has none), the table of this row's bound (panda_bound). 0:
