@@ -88,6 +88,8 @@ class TestLimitAlertOnTheDrive(unittest.TestCase):
     from .harness import car_params
     if host.NAME != "sunnypilot":
       self.skipTest("drives sunnypilot's Ford car interface")
+    if not host.FORD_CAR_CODE["limit status on 0x417"]:
+      self.skipTest("the host's car state doesn't read the module's limit status on 0x417")
     frames = []
     for line in DATA.read_text().splitlines():
       if not line.startswith("#"):

@@ -9,6 +9,9 @@ from ..core.values_ext import FordSafetyFlagsSP, bound_of
 from ...car.ford.values import CAR
 from .harness import CLASSIC, EXPLORER, F150_2021, FIRMWARE, UNKNOWN, car_params, firmware_bits
 
+# the 2025-26 Explorer's platform is BluePilot's Ford car code's (host.FORD_CAR_CODE): its rows skip on a host without it
+EXPLORER_MK6_5 = getattr(CAR, "FORD_EXPLORER_MK6_5", None)
+
 SAFETY = Path(__file__).resolve().parents[1] / "safety"
 
 
@@ -180,8 +183,8 @@ class TestInitFordSafetyParamSp(unittest.TestCase):
         (CAR.FORD_ESCAPE_MK4_5, ("PZ11-14D003-FC", "PZ11-14D007-EAD"), 3, 0, 3),
         (CAR.FORD_F_150_MK14, ("RL14-14D003-AC", "SL34-14D007-ECD"), 12, 9, 1),
         (CAR.FORD_F_150_MK14, ("RL14-14D003-AC", "TL34-14D007-BDA"), 12, 9, 1),
-        (CAR.FORD_EXPLORER_MK6_5, ("V1MC-14D003-AA", "V1MC-14D007-GAA"), 13, 0, 8),  # executed: its own table, no curve
-        (CAR.FORD_EXPLORER_MK6_5, ("R1MC-14D003-AH", "T1MC-14D007-ABC"), 13, 0, 8),
+        (EXPLORER_MK6_5, ("V1MC-14D003-AA", "V1MC-14D007-GAA"), 13, 0, 8),  # executed: its own table, no curve
+        (EXPLORER_MK6_5, ("R1MC-14D003-AH", "T1MC-14D007-ABC"), 13, 0, 8),
         (CAR.FORD_F_150_MK14, ("SR3C-14D003-AA", "SR3C-14D007-AA"), 4, 0, 1),     # the Mustang 2025's module
         (CAR.FORD_MUSTANG_MACH_E_MK1, ("SJ9C-14D003-AD", "SJ9C-14D007-AAF"), 2, 0, 2),
         (CAR.FORD_MUSTANG_MACH_E_MK1, ("LJ9C-14D003-GA", "LJ9C-14D007-ANA"), 11, 8, 3),
@@ -197,6 +200,8 @@ class TestInitFordSafetyParamSp(unittest.TestCase):
         (CAR.FORD_F_150_MK14, ("ML3V-14D003-BC", "ML34-14D007-BDH"), "stock", 0, 0),  # no row: the fallback
         (CAR.FORD_F_150_MK14, UNKNOWN, "stock", 0, 0)):
       with self.subTest(module=module):
+        if car is None:
+          self.skipTest("the host has no FORD_EXPLORER_MK6_5")
         bits = host.startup_bits(car_params(car, module), FIRMWARE)
         if number == "stock":
           self.assertEqual(bits, CLASSIC)  # no row: BluePilot's own lateral
@@ -216,9 +221,11 @@ class TestInitFordSafetyParamSp(unittest.TestCase):
     for car, module, executed in ((CAR.FORD_F_150_MK14, F150_2021, True), (CAR.FORD_F_150_LIGHTNING_MK1, LIGHTNING, True),
                                   (CAR.FORD_F_150_MK14, F150_2021_BA, True), (CAR.FORD_RANGER_MK2, RANGER, True),
                                   (CAR.FORD_MUSTANG_MACH_E_MK1, ("LJ9C-14D003-GA", "LJ9C-14D007-ANA"), True),
-                                  (CAR.FORD_EXPLORER_MK6_5, ("V1MC-14D003-AA", "V1MC-14D007-GAA"), True),
+                                  (EXPLORER_MK6_5, ("V1MC-14D003-AA", "V1MC-14D007-GAA"), True),
                                   (CAR.FORD_F_150_MK14, UNKNOWN, False)):
       with self.subTest(module=module):
+        if car is None:
+          self.skipTest("the host has no FORD_EXPLORER_MK6_5")
         CP = car_params(car, module)
         index = limits.PANDA_BOUNDS.get(bound_of(ford_safety_param(CP, FIRMWARE)), (0, 0))[1]
         self.assertEqual(bool(index), executed)

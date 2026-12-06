@@ -64,6 +64,8 @@ class BluePilotLateralTests(BluePilotLateralOn):
   def test_curvature_rate_limits(self):
     if self.PATH_ANGLE:
       self.skipTest("a row with path angle has no band around the measured curvature: test_lateral_jerk_limit")
+    if not host.FORD_CAR_CODE["curvature band"]:
+      self.skipTest("the host binds no band around the measured curvature (BP_HOST_CURVATURE_BAND_LIMITS)")
     if not self.CANFD:
       super().test_curvature_rate_limits()
       return
@@ -91,7 +93,10 @@ class BluePilotLateralTests(BluePilotLateralOn):
   def test_learnt_yaw_offset(self):
     if self.PATH_ANGLE:
       self.skipTest("a row with path angle has no band around the measured curvature, so no yaw offset can hold its curve back")
-    super().test_learnt_yaw_offset()
+    if not host.FORD_CAR_CODE["learnt yaw offset test"]:
+      self.skipTest("the host's test_ford has no test_learnt_yaw_offset")
+    name = "test_learnt_yaw_offset"  # by name: only BluePilot's Ford car code's test_ford has it, so a type checker
+    getattr(super(), name)()         # on any other host would find no such attribute
 
   # upstream's two tests below set the last command and send the next frame far from it; with path angle the panda
   # also holds the frame to where the module's copies are, which only accepted frames move. They run unchanged on the
@@ -311,6 +316,8 @@ class BluePilotLateralTests(BluePilotLateralOn):
     a 0.005 1/m curve at 20 m/s and the last command 0, a frame of 0 or one jerk step away from the car is refused there
     (comma's check: a command outside the band must move toward it), and one a jerk step toward it is taken; with path
     angle the module steers for more than the curvature by design, and both pass. (Before, both passed on every row.)"""
+    if not self.PATH_ANGLE and not host.FORD_CAR_CODE["curvature band"]:
+      self.skipTest("the host binds no band around the measured curvature (BP_HOST_CURVATURE_BAND_LIMITS)")
     self.safety.set_controls_allowed(True)
     speed = 20.
     self._reset_curvature_measurement(0.005, speed)
@@ -1364,12 +1371,14 @@ class TestFordBluePilotSpeedMismatch(unittest.TestCase):
     out["lateral"] = bool(s.get_controls_allowed() or s.get_controls_allowed_lateral())
     return out
 
+  @host.needs("speed mismatch exit")
   def test_a_held_mismatch_ends_lateral_only_engagement(self):
     r = self._run(True, "held")
     self.assertEqual(r["after_low_seen"], 0, "frames went through a held speed mismatch under MADS")
     self.assertEqual(r["after_fault"], 1)  # the frame before the brake module's next 0x415
     self.assertFalse(r["lateral"])
 
+  @host.needs("speed mismatch exit")
   def test_a_jump_the_pcm_follows_ends_lateral_only_engagement(self):
     # 0x202 follows 0x415 within about 0.1 s, then the two agree: only the first samples tell the jump
     r = self._run(True, "pcm")
@@ -1378,6 +1387,7 @@ class TestFordBluePilotSpeedMismatch(unittest.TestCase):
     self.assertLess(r["most"], 1.)
     self.assertFalse(r["lateral"])
 
+  @host.needs("speed mismatch exit")
   def test_mads_off_as_comma(self):
     # comma's design under cruise, unchanged, and the same frames as under MADS now
     for fault, after_fault in (("held", 1), ("pcm", 1), ("dip", 59), ("none", 60)):
@@ -1395,6 +1405,7 @@ class TestFordBluePilotSpeedMismatch(unittest.TestCase):
         self.assertEqual(r["after_fault"], after_fault)
         self.assertTrue(r["lateral"])
 
+  @host.needs("speed mismatch exit")
   def test_the_stock_check_ends_lateral_only_engagement_too(self):
     # BluePilot lateral off ("Disable BP Lateral Control"): comma's own check, the same exit
     h, s = self.h, self.h.safety

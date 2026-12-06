@@ -14,6 +14,7 @@ import unittest
 
 from ...car.ford.values import CAR
 from ..core import limits
+from . import host
 from .harness import CURVATURE_ONLY, F150_2021
 
 MACHE_VAA = ("LJ9C-14D003-FA", "LJ9C-14D007-VAA")  # the 2023-24 Mach-E: no path angle, its own 2.6 m/s^2 cap
@@ -69,6 +70,7 @@ class TestRowBand(unittest.TestCase):
     finally:
       sim.close()
 
+  @host.needs("curvature band")
   def test_the_command_rides_the_band_without_path_angle(self):
     # turns under the row's lateral acceleration cap (at most 2.1 m/s^2 here): past it the band's edge can pass the cap,
     # an accepted risk the window test bounds

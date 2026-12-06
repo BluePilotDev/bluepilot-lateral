@@ -103,9 +103,11 @@ class BPLateralMatrixMixin(_Base):
     for speed in (5., 20.):
       for curvature in (0.002, -0.002):
         self._reset_curvature_measurement(0, speed)
-        for _ in range(6):
-          self.assertTrue(self._rx(self._yaw_rate_comp_msg(curvature, speed)))
-        self.assertEqual((self.safety.get_curvature_meas_min(), self.safety.get_curvature_meas_max()), (0, 0))
+        if host.FORD_CAR_CODE["compensated yaw rate (0x077)"]:  # a host without it has no 0x077 to leave out
+          comp_msg = "_yaw_rate_comp_msg"  # by name: BluePilot's Ford car code's test_ford helper, unknown elsewhere
+          for _ in range(6):
+            self.assertTrue(self._rx(getattr(self, comp_msg)(curvature, speed)))
+          self.assertEqual((self.safety.get_curvature_meas_min(), self.safety.get_curvature_meas_max()), (0, 0))
         for _ in range(6):
           self.assertTrue(self._rx(self._yaw_rate_msg(curvature, speed)))
         expected = round(curvature * CURVATURE_TO_CAN)
@@ -191,9 +193,12 @@ class TestFordBPLongitudinalSafety(BPLateralMatrixMixin, test_ford.TestFordLongi
 
 
 # the 2020-24 Explorer's programs that send their lane-centering status on 0x417 (Ford's own lane keeping while
-# openpilot isn't steering), with the car's own cruise
-class TestFordBPCANStatus417Safety(BPLateralMatrixMixin, test_ford.TestFordCANStatus417StockSafety):
-  CANFD = False
+# openpilot isn't steering), with the car's own cruise; test_ford's class for them is BluePilot's Ford car code's
+if host.FORD_CAR_CODE["0x417 stock safety tests"]:
+  Status417StockSafety = vars(test_ford)["TestFordCANStatus417StockSafety"]  # by name: unknown to a type checker elsewhere
+
+  class TestFordBPCANStatus417Safety(BPLateralMatrixMixin, Status417StockSafety):
+    CANFD = False
 
 
 if __name__ == "__main__":

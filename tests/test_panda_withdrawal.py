@@ -14,6 +14,7 @@ openpilot disengages (the matrix's MADS-off cells)."""
 import unittest
 
 from ...car.ford.values import CAR
+from . import host
 from .harness import FIRMWARE
 from .sim import Sim
 
@@ -35,6 +36,7 @@ def _steer(sim: Sim, steps: int, **kw) -> list:
   return [f for _ in range(steps) for f in sim.run(V, K, K, **kw)]
 
 
+@host.needs("speed mismatch exit")
 class TestPandaWithdrawal(unittest.TestCase):
   def test_every_path_stops_asking_when_the_panda_withdraws_under_mads(self):
     for name, module, params, bp, path_angle in PATHS:

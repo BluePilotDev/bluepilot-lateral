@@ -28,6 +28,7 @@ from .classic_common import (
   CURVATURE_TO_CAN, CURVATURE_ERROR_MIN_SPEED, MAX_CURVATURE_ERROR_CAN_PINION, pinion_geometry_table,
 )
 from . import test_ford_classic_matrix as matrix
+from ...tests import host
 
 
 def pinion_param_sp(geometry_index: int) -> int:
@@ -182,8 +183,9 @@ class TestFordBPPinionCANFDLongitudinalSafety(FordExplorerPinionGeometry, BPPini
 
 
 # the 0x417 status and the pinion source together: both receive checks (modes/ford.h ford_status_417_pinion_rx_checks)
-class TestFordBPPinionStatus417Safety(FordExplorerPinionGeometry, BPPinionMixin, matrix.TestFordBPCANStatus417Safety):
-  pass
+if host.FORD_CAR_CODE["0x417 stock safety tests"]:
+  class TestFordBPPinionStatus417Safety(FordExplorerPinionGeometry, BPPinionMixin, matrix.TestFordBPCANStatus417Safety):
+    pass
 
 
 class TestFordBPPinionBroncoSportSafety(FordBroncoSportPinionGeometry, BPPinionMixin, matrix.TestFordBPLongitudinalSafety):

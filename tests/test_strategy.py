@@ -591,6 +591,7 @@ class TestNotSupported(unittest.TestCase):
 
 
 class TestFirmwareQuery(unittest.TestCase):
+  @host.needs("steering module firmware query")
   def test_the_rows_key_comes_from_the_firmware_query(self):
     """The row's key is the steering module's answers to Ford's firmware query: F188 matched, F10A and F124 logged,
     under the brand "ford" (car/ford/values.py FW_QUERY_CONFIG). Before: only the start-up read's own brand."""
@@ -609,6 +610,7 @@ class TestFirmwareQuery(unittest.TestCase):
       r = asked[bytes([0x22]) + did.to_bytes(2, "big")]
       self.assertEqual((r.logging, r.bus, r.whitelist_ecus), (True, 0, [structs.CarParams.Ecu.eps]))
 
+  @host.needs("no cached Ford firmware")
   def test_a_ford_never_starts_from_cached_firmware(self):
     """openpilot reuses its cached CarParams whenever the VIN is known; a Ford's steering module is updated over the
     air, so a Ford's firmware is queried at every start (car/car_helpers.py fingerprint)."""
@@ -626,6 +628,7 @@ class TestFirmwareQuery(unittest.TestCase):
         car_helpers.fingerprint(lambda wait_for_one=False: [], lambda *a: None, lambda *a: None, cached, None)
         self.assertEqual(calls, ["vin", "fw"] if brand == "ford" else [], brand)
 
+  @host.needs("no cached Ford firmware")
   def test_a_replayed_ford_route_takes_its_cached_firmware(self):
     """Process replay (REPLAY=1) gives card the route's own CarParams and no module answers a query: a Ford keeps
     its cached firmware there, as every brand does (without it a replayed Ford route
