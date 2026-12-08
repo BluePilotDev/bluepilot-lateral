@@ -227,7 +227,6 @@ class LateralAngleExt:
     """
     v_ego = float(CS.out.vEgoRaw)
     d_ref = pscm_d_ref_m(v_ego)  # noqa: F841  # BluePilot: unused today; kept verbatim from bp-dev
-    self.inputs.bp_panda_band_limited = self.inputs.bp_panda_band_disjoint = False  # this step's telemetry
 
     curvature_rate = 0.0
     path_offset = 0.0

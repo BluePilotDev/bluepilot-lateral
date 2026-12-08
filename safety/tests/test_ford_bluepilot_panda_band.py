@@ -9,7 +9,7 @@ then sit outside the panda's band (+-0.003 of the panda's), and the panda drops 
 panda's measurement by the panda's own arithmetic and keeps the command in the part of the deviation window that is
 also inside the panda's band, less a margin.
 
-These tests pin that arithmetic to the C table for every platform, check the fitted platform's own measurement, run
+These tests pin the band's row to the C table for every fitted platform, check the fitted platform's own measurement, run
 the angle strategy tick after tick with the two measurements apart, and put a command past the band through the
 compiled firmware with and without the clip. The Expedition measures with its fitted row, so with no offset or roll
 its two measurements are the same; the tests set the distance between them directly (measure_at).
@@ -23,22 +23,23 @@ from ....car.ford import fordcan
 from ....car.ford.interface import CarInterface
 from ....car.ford.values import CAR, CarControllerParams
 from ....car.vehicle_model import VehicleModel, calc_slip_factor
-from ...core.carcontroller_ext import BluePilotLateral, InputTracker, fitted_pinion_curvature, panda_pinion_geometry
+from ...core.carcontroller_ext import BluePilotLateral, InputTracker, fitted_pinion_curvature
 from ...core.lateral_inputs import VehicleParamsView
 from ...core.values_ext import (
-  FordSafetyFlagsSP, FORD_PINION_FITTED_GEOMETRY, FORD_PINION_GEOMETRY_INDEX, FORD_PINION_GEOMETRY_SHIFT, PANDA_BAND_MIN_SPEED,
-  PINION_SHADOW_BAND, PINION_SHADOW_BAND_MARGIN,
+  FordSafetyFlagsSP, FORD_PINION_FITTED_GEOMETRY, FORD_PINION_GEOMETRY_INDEX, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND,
+  PINION_SHADOW_BAND_MARGIN,
 )
 from .ford_bluepilot_common import (
   BPFordTestCase, CURVATURE_TO_CAN, CURVATURE_ERROR_MIN_SPEED, MAX_CURVATURE_ERROR_CAN_PINION, SMALL_ANGLE, pinion_geometry_table,
 )
+from .test_ford_bluepilot_pinion import pinion_param_sp
 
 EXPEDITION = "FORD_EXPEDITION_MK4"
 GEOMETRY = pinion_geometry_table()
 
 
-def pinion_param_sp(platform: str) -> int:
-  return int(FordSafetyFlagsSP.BP_LATERAL) | int(FordSafetyFlagsSP.STEER_ANGLE_CURVATURE) | (FORD_PINION_GEOMETRY_INDEX[platform] << FORD_PINION_GEOMETRY_SHIFT)
+def safety_param(platform: str, pinion: bool = True) -> int:
+  return pinion_param_sp(FORD_PINION_GEOMETRY_INDEX[platform]) if pinion else int(FordSafetyFlagsSP.BP_LATERAL)
 
 
 def car_state(speed: float, angle_deg: float, pressed: bool = False):
@@ -46,8 +47,7 @@ def car_state(speed: float, angle_deg: float, pressed: bool = False):
 
 
 def tracker(platform: str, pinion: bool = True) -> InputTracker:
-  CP = CarInterface.get_non_essential_params(platform)
-  return InputTracker(CP, pinion_param_sp(platform) if pinion else int(FordSafetyFlagsSP.BP_LATERAL))
+  return InputTracker(CarInterface.get_non_essential_params(platform), safety_param(platform, pinion))
 
 
 def measure_at(t: InputTracker, units: float, speed: float = 13.0, angle_deg: float = 60.0) -> float:
@@ -55,6 +55,7 @@ def measure_at(t: InputTracker, units: float, speed: float = 13.0, angle_deg: fl
   this wheel angle and speed, and return that measurement in 1/m. The offset and roll are all that separate the two
   measurements on a fitted platform, and no real offset is this large: these tests need the distance between the
   measurements, not its cause. The panda's own measurement at 60 deg and 13 m/s is -714 units."""
+  assert t.fitted_geometry is not None
   slip, steer_ratio, wheelbase = t.fitted_geometry
   k = steer_ratio * wheelbase * (1.0 - slip * speed * speed)
   t.lp = VehicleParamsView(SimpleNamespace(steerRatio=17.0, stiffnessFactor=1.0, roll=0.0,
@@ -64,21 +65,23 @@ def measure_at(t: InputTracker, units: float, speed: float = 13.0, angle_deg: fl
 
 class TestPandaBandGeometry(unittest.TestCase):
   def test_python_geometry_is_the_c_row(self):
-    """panda_pinion_geometry gives the C table's row for every platform that has one, fitted or CarSpecs, so the
-    band the Python side computes is centered where the firmware's is."""
-    checked = 0
-    for name, idx in FORD_PINION_GEOMETRY_INDEX.items():
-      if name not in set(CAR):
-        continue
+    """With the pinion source on, a fitted platform's band is centered on its fitted row, and the C table holds that
+    row, so the band the Python side computes is centered where the firmware's is. Every other platform, and the yaw
+    source, has no band. (The CarSpecs rows are checked against the C table in test_ford_bluepilot_pinion.py.)"""
+    self.assertTrue(EXPEDITION in FORD_PINION_FITTED_GEOMETRY)
+    for name, row in FORD_PINION_FITTED_GEOMETRY.items():
       with self.subTest(platform=name):
-        slip, steer_ratio, wheelbase = panda_pinion_geometry(CarInterface.get_non_essential_params(name))
-        c_slip, c_steer_ratio, c_wheelbase = GEOMETRY[idx]
-        self.assertAlmostEqual(slip, c_slip, delta=abs(c_slip) * 1e-4)
-        self.assertAlmostEqual(steer_ratio, c_steer_ratio, places=3)
-        self.assertAlmostEqual(wheelbase, c_wheelbase, places=3)
+        self.assertEqual(GEOMETRY[FORD_PINION_GEOMETRY_INDEX[name]], row)
+        if name in set(CAR):
+          self.assertEqual(tracker(name).panda_geometry, row)
+          self.assertIsNone(tracker(name, pinion=False).panda_geometry)
+    checked = 0
+    for name in FORD_PINION_GEOMETRY_INDEX:
+      if name in set(CAR) and name not in FORD_PINION_FITTED_GEOMETRY:
+        with self.subTest(platform=name):
+          self.assertIsNone(tracker(name).panda_geometry)
         checked += 1
-    self.assertGreaterEqual(checked, 10)
-    self.assertEqual(panda_pinion_geometry(CarInterface.get_non_essential_params(EXPEDITION)), FORD_PINION_FITTED_GEOMETRY[EXPEDITION])
+    self.assertGreaterEqual(checked, 9)
 
   def test_band_constants(self):
     # the band is the firmware's, and the clipped half-width still contains the whole Python deviation clip, so
@@ -179,8 +182,6 @@ class TestPandaBandClip(unittest.TestCase):
     self.assertIsNone(t.panda_band(cs))
     for kappa in (-0.02, -0.0143, 0.0, 1e-9, 0.02):
       self.assertIs(t.clip_command_to_panda_band(kappa, kappa - E, kappa + E, cs), kappa)
-    self.assertFalse(t.bp_panda_band_limited)
-    self.assertFalse(t.bp_panda_band_disjoint)
     self.assertEqual(t.get_shadow_of_measurement(cs), t.get_current_curvature(cs))
 
   def test_band(self):
@@ -191,9 +192,11 @@ class TestPandaBandClip(unittest.TestCase):
     self.assertAlmostEqual(high, t.get_panda_curvature(cs) + HALF, places=12)
 
   def test_command_never_leaves_the_deviation_window(self):
-    """Whatever the two measurements are, the result is inside [low, high], the deviation clip's own window, and
-    inside the panda's band whenever the two overlap."""
+    """Whatever the two measurements are, the result is inside [low, high], the deviation clip's own window. Where the
+    window and the panda's band overlap it is kappa moved into the overlap (and kappa itself when it is already
+    there); where they do not, it is kappa unchanged. Both kinds of case occur, and kappa is moved in some."""
     t = tracker(EXPEDITION)
+    seen = {"moved": 0, "kept": 0, "disjoint": 0}
     for speed in (9.6, 13.0, 20.0, 31.0):
       for angle_deg in (-90.0, -10.0, 0.0, 3.0, 45.0):
         cs = car_state(speed, angle_deg)
@@ -206,15 +209,17 @@ class TestPandaBandClip(unittest.TestCase):
               out = t.clip_command_to_panda_band(kappa, low, high, cs)
               self.assertGreaterEqual(out, low)
               self.assertLessEqual(out, high)
-              overlap = max(low, p_low) <= min(high, p_high)
-              self.assertEqual(t.bp_panda_band_disjoint, not overlap)
-              if overlap:
+              lo, hi = max(low, p_low), min(high, p_high)
+              if lo <= hi:
                 self.assertGreaterEqual(out, p_low)
                 self.assertLessEqual(out, p_high)
-                self.assertEqual(t.bp_panda_band_limited, out != kappa)
+                self.assertEqual(out, min(max(kappa, lo), hi))
+                seen["moved" if out != kappa else "kept"] += 1
               else:
-                self.assertEqual(out, kappa)  # nothing satisfies both: the deviation clip's result stands
-                self.assertFalse(t.bp_panda_band_limited)
+                self.assertFalse(p_low <= kappa <= p_high)   # outside the band, and left there:
+                self.assertEqual(out, kappa)                   # nothing satisfies both, the deviation clip's result stands
+                seen["disjoint"] += 1
+    self.assertTrue(all(seen.values()), seen)
 
   def test_agreeing_measurements_never_bind(self):
     """When the Python measurement is the panda's, the whole deviation window is inside the band and nothing moves."""
@@ -225,8 +230,6 @@ class TestPandaBandClip(unittest.TestCase):
         center = t.get_panda_curvature(cs)
         for kappa in (center - E, center, center + E):
           self.assertEqual(t.clip_command_to_panda_band(kappa, center - E, center + E, cs), kappa)
-          self.assertFalse(t.bp_panda_band_limited)
-          self.assertFalse(t.bp_panda_band_disjoint)
 
   def test_at_and_below_the_guard_speed_nothing_moves(self):
     """The panda checks the shadow only above 10 m/s; at and below PANDA_BAND_MIN_SPEED (9.5) the command is the deviation
@@ -239,8 +242,6 @@ class TestPandaBandClip(unittest.TestCase):
       for kappa in (low, (low + high) / 2, high):
         with self.subTest(speed=speed, kappa=kappa):
           self.assertEqual(t.clip_command_to_panda_band(kappa, low, high, cs), kappa)
-          self.assertFalse(t.bp_panda_band_limited)
-          self.assertFalse(t.bp_panda_band_disjoint)
     cs = car_state(9.6, 60.0)   # just above, the same window is narrowed to the band
     p_low, p_high = t.panda_band(cs)
     self.assertEqual(t.clip_command_to_panda_band(p_high + 2 * E, p_high, p_high + 2 * E, cs), p_high)
@@ -256,7 +257,6 @@ class TestPandaBandClip(unittest.TestCase):
       self.assertIsNone(t.panda_band(cs))
       for kappa in (-0.01, 0.0, 0.01):
         self.assertEqual(t.clip_command_to_panda_band(kappa, kappa - E, kappa + E, cs), kappa)
-        self.assertFalse(t.bp_panda_band_limited)
 
   def test_disjoint_example_from_review(self):
     """The Python measurement at -439 units, 275 from the panda's -714 and further than the two half-widths together
@@ -266,10 +266,10 @@ class TestPandaBandClip(unittest.TestCase):
     cs = car_state(13.0, 60.0)
     measured = measure_at(t, -439.25)
     self.assertAlmostEqual(measured * CURVATURE_TO_CAN, -439.25, delta=0.01)
-    unwind = measured + E
-    self.assertEqual(t.clip_command_to_panda_band(unwind, measured - E, measured + E, cs), unwind)
-    self.assertTrue(t.bp_panda_band_disjoint)
-    self.assertFalse(t.bp_panda_band_limited)
+    _, high = t.panda_band(cs)
+    self.assertGreater(measured - E, high)   # the whole deviation window is past the band
+    for kappa in (measured + E, measured, measured - E):   # the unwind, and the lead nearest the band: neither moves
+      self.assertEqual(t.clip_command_to_panda_band(kappa, measured - E, measured + E, cs), kappa)
 
   def test_shadow_of_measurement(self):
     t = tracker(EXPEDITION)
@@ -284,28 +284,20 @@ class TestPandaBandClip(unittest.TestCase):
     self.assertEqual(t.get_shadow_of_measurement(cs), measured)
     self.assertGreater(measured, high)
 
-  def test_shadow_of_measurement_leaves_the_commands_flags(self):
-    t = tracker(EXPEDITION)
-    cs = car_state(13.0, 60.0)
-    for units, flags in ((-775.0, (True, False)), (-439.25, (False, True))):   # the guard moved the lead; the windows are disjoint
-      m = measure_at(t, units)
-      t.clip_command_to_panda_band(m - E, m - E, m + E, cs)
-      self.assertEqual((t.bp_panda_band_limited, t.bp_panda_band_disjoint), flags)
-      t.get_shadow_of_measurement(cs)
-      self.assertEqual((t.bp_panda_band_limited, t.bp_panda_band_disjoint), flags)
-
 
 MEASURED = -775.0   # units: where the strategy tests put the Python measurement, 61 from the panda's -714
 
 
-def strategy(pinion: bool = True, measured_units: float = MEASURED):
-  """The Expedition's angle strategy with its pinion measurement at measured_units for 60 deg of wheel at 13 m/s."""
-  CP = CarInterface.get_non_essential_params(EXPEDITION)
-  bp = BluePilotLateral(CP, pinion_param_sp(EXPEDITION) if pinion else int(FordSafetyFlagsSP.BP_LATERAL),
-                             CANPacker("ford_lincoln_base_pt"), fordcan.CanBus(CP))
+def strategy(pinion: bool = True, measured_units: float | None = MEASURED, platform: str = EXPEDITION,
+             speed: float = 13.0, angle_deg: float = 60.0):
+  """A platform's angle strategy (the Expedition's by default) with its fitted-row pinion measurement at
+  measured_units for this wheel angle and speed (measure_at); measured_units None leaves the learned inputs unset."""
+  CP = CarInterface.get_non_essential_params(platform)
+  bp = BluePilotLateral(CP, safety_param(platform, pinion), CANPacker("ford_lincoln_base_pt"), fordcan.CanBus(CP))
   bp.angle.update_angle_params(None)
   bp.angle.path_angle_blend_ratio = 0.0  # no model plan in these tests: the command is the request
-  measure_at(bp.angle.inputs, measured_units)
+  if measured_units is not None:
+    measure_at(bp.angle.inputs, measured_units, speed, angle_deg)
   return bp.angle
 
 
@@ -340,7 +332,7 @@ class TestPandaBandInTheStrategy(unittest.TestCase):
       self.assertTrue(math.isfinite(pa))
       self.assertAlmostEqual(kappa, self.panda - HALF, places=12)        # the band's edge, 844 units
       self.assertGreaterEqual(kappa, self.measured - E - 1e-12)          # and still inside the deviation window
-    self.assertTrue(a.inputs.bp_panda_band_limited)
+    self.assertAlmostEqual((out[-1][0] - (self.measured - E)) * CURVATURE_TO_CAN, 31, delta=1)   # moved off the deviation edge
     self.assertTrue(a.shared.bp_curvature_deviation_limited)
     self.assertGreater(abs(out[-1][1]), abs(out[0][1]))                  # the path angle still builds toward the turn
 
@@ -349,22 +341,21 @@ class TestPandaBandInTheStrategy(unittest.TestCase):
     a = strategy(pinion=False)
     for kappa, _ in ticks(a, self.measured * 3, self.SPEED, self.ANGLE):
       self.assertAlmostEqual(kappa, self.measured - E, places=12)
-    self.assertFalse(a.inputs.bp_panda_band_limited)
 
   def test_unwind_is_not_held_back_when_inside_the_band(self):
     a = strategy()
     for kappa, _ in ticks(a, 0.0, self.SPEED, self.ANGLE):
       self.assertAlmostEqual(kappa, self.measured + E, places=12)        # 675 units: inside the band (584 to 844)
-    self.assertFalse(a.inputs.bp_panda_band_limited)
 
   def test_disjoint_measurements_leave_the_deviation_clip_alone(self):
     a = strategy(measured_units=-439.25)   # 275 from the panda's
     measured = a.inputs.get_current_curvature(car_state(self.SPEED, self.ANGLE))
+    low, high = a.inputs.panda_band(car_state(self.SPEED, self.ANGLE))
     for request, edge in ((0.0, measured + E), (measured * 5, measured - E)):
+      self.assertFalse(low <= edge <= high)   # left outside the band: the windows do not overlap
       for kappa, pa in ticks(a, request, self.SPEED, self.ANGLE, frames=10):
         self.assertTrue(math.isfinite(pa))
         self.assertAlmostEqual(kappa, edge, places=12)
-      self.assertTrue(a.inputs.bp_panda_band_disjoint)
 
   def _with_measured(self, units):
     a = strategy(measured_units=units)
@@ -385,7 +376,6 @@ class TestPandaBandInTheStrategy(unittest.TestCase):
     kappa, _ = ticks(a, 0.0, self.SPEED, self.ANGLE, pressed=True, frames=3)[-1]
     self.assertEqual(kappa, measured)
     self.assertGreater(abs(kappa - self.panda), PINION_SHADOW_BAND)
-    self.assertTrue(a.inputs.bp_panda_band_disjoint)
 
   def test_the_actuator_follows_the_guarded_command(self):
     """The path angle is derived from the guarded command, not from the one before the guard: against the same
@@ -411,7 +401,7 @@ class TestPandaBandInTheStrategy(unittest.TestCase):
     request = self.measured - 0.0017   # 860 units: inside 675..875, outside the band's 844
     kappa, _ = ticks(a, request, self.SPEED, self.ANGLE, frames=5)[-1]
     self.assertAlmostEqual(kappa, self.panda - HALF, places=12)
-    self.assertTrue(a.inputs.bp_panda_band_limited)
+    self.assertAlmostEqual((kappa - request) * CURVATURE_TO_CAN, 16, delta=1)   # moved off the request, 860 to 844
     self.assertFalse(a.shared.bp_curvature_deviation_limited)
 
   def test_press_and_release(self):
@@ -444,7 +434,7 @@ class TestPandaBandThroughFirmware(BPFordTestCase):
   edge of the deviation window, turning further the same way. (61 units is where the learned-ratio model stood before
   the Python side measured with the fitted row; offset and roll have reached 71 on the logged drives.)"""
   CANFD = True
-  PARAM_SP = pinion_param_sp(EXPEDITION)
+  PARAM_SP = safety_param(EXPEDITION)
   cnt = 0
 
   def _measure(self, speed: float, angle_deg: float):
@@ -474,7 +464,7 @@ class TestPandaBandThroughFirmware(BPFordTestCase):
 
     self._measure(speed, angle_deg)
     clipped = t.clip_command_to_panda_band(lead, measured - E, measured + E, cs)
-    self.assertTrue(t.bp_panda_band_limited)
+    self.assertAlmostEqual(-lead * CURVATURE_TO_CAN, 875, delta=0.2)
     self.assertAlmostEqual(-clipped * CURVATURE_TO_CAN, 714.1 + 130, delta=0.2)
     self.assertTrue(self._accepted(clipped))
     # the other side of the Python clip was inside the band all along and is not moved

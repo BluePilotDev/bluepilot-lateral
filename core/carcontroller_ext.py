@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from ...car import scale_rot_inertia_per_mass, scale_tire_stiffness_per_mass
 from ...car import ACCELERATION_DUE_TO_GRAVITY
 from ...car.ford.values import CarControllerParams, FordFlags
-from ...car.vehicle_model import VehicleModel, calc_slip_factor
+from ...car.vehicle_model import VehicleModel
 from ..can import fordcan_ext
 from .lateral_angle_ext import LateralAngleExt
 from .lateral_curv_ext import LateralCurvExt, PrimaryLateralControl
@@ -48,18 +48,6 @@ def pinion_vehicle_model(CP):
     centerToFront=center_to_front, steerRatio=CP.steerRatio,
     tireStiffnessFrontPerMass=front, tireStiffnessRearPerMass=rear,
     mass=1.0, rotationalInertia=inertia, tireStiffnessFront=front, tireStiffnessRear=rear, steerRatioRear=0.))
-
-
-def panda_pinion_geometry(CP):
-  """(slip factor, steer ratio, wheelbase) of this platform's row in the panda's ford_pinion_geometry table
-  (bluepilot_lateral/safety/ford.h): the fitted row where there is one, else CarSpecs through the same vehicle model the
-  table was generated from. safety/tests/test_ford_bluepilot_panda_band.py checks it against the C table for every
-  platform."""
-  fitted = FORD_PINION_FITTED_GEOMETRY.get(CP.carFingerprint)
-  if fitted is not None:
-    return fitted
-  VM = pinion_vehicle_model(CP)
-  return calc_slip_factor(VM), CP.steerRatio, VM.l
 
 
 def fitted_pinion_curvature(geometry, steering_angle_rad: float, v: float, roll: float) -> float:
@@ -93,13 +81,10 @@ class InputTracker:
     # A platform whose pinion geometry is fitted to drive data measures with that row here too (get_current_curvature).
     self.fitted_geometry = FORD_PINION_FITTED_GEOMETRY.get(CP.carFingerprint)
 
-    # The panda's own geometry row, for panda_band: only with the pinion source on, and only on a platform with a
-    # fitted row, where the guard was driven. With the yaw source the panda measures exactly as get_current_curvature
-    # does, and there is nothing to reconcile; other platforms steer as without the guard.
-    self.panda_geometry = panda_pinion_geometry(CP) if self.bp_pinion_curvature_enabled and self.fitted_geometry is not None else None
-    # telemetry for the last lateral step (LateralAngleExt clears both at the start of each step)
-    self.bp_panda_band_limited = False   # clip_command_to_panda_band moved the command
-    self.bp_panda_band_disjoint = False  # the deviation window and the panda's band did not overlap
+    # The panda's own geometry row, for panda_band: the fitted row (the C table holds the same values), only with the
+    # pinion source on. With the yaw source the panda measures exactly as get_current_curvature does, and there is
+    # nothing to reconcile; a platform without a fitted row steers as without the guard.
+    self.panda_geometry = self.fitted_geometry if self.bp_pinion_curvature_enabled else None
 
   def get_current_curvature(self, CS):
     """Measured curvature of the car right now (OP sign convention).
@@ -159,24 +144,19 @@ class InputTracker:
   def clip_command_to_panda_band(self, kappa: float, low: float, high: float, CS) -> float:
     """kappa, already inside the deviation window [low, high], moved into the part of that window the panda will also
     accept. It never leaves [low, high]: the panda's band only narrows the window, it does not replace it. Where the two
-    do not overlap no command satisfies both; kappa is then returned as it came, the panda is left to judge the frame as
-    it would without this, and bp_panda_band_disjoint is set. With the yaw source, on a platform without a fitted row,
-    and at or below PANDA_BAND_MIN_SPEED kappa is returned untouched.
+    do not overlap no command satisfies both; kappa is then returned as it came, and the panda is left to judge the
+    frame as it would without this. With the yaw source, on a platform without a fitted row, and at or below
+    PANDA_BAND_MIN_SPEED kappa is returned untouched.
 
     Only the angle strategy calls this. Curvature-primary mode clips around the same measurement without it (see
     PINION_SHADOW_BAND in values_ext.py)."""
-    self.bp_panda_band_limited = False
-    self.bp_panda_band_disjoint = False
     band = self.panda_band(CS)
     if band is None or CS.out.vEgoRaw <= PANDA_BAND_MIN_SPEED:
       return kappa
     lo, hi = max(low, band[0]), min(high, band[1])
     if lo > hi:
-      self.bp_panda_band_disjoint = True
       return kappa
-    out = min(max(kappa, lo), hi)
-    self.bp_panda_band_limited = out != kappa
-    return out
+    return min(max(kappa, lo), hi)
 
   def get_shadow_of_measurement(self, CS) -> float:
     """What angle mode publishes as shadow curvature while nothing is steered from it (inactive, driver override,
