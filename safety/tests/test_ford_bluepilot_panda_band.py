@@ -429,6 +429,93 @@ class TestPandaBandInTheStrategy(unittest.TestCase):
       self.assertAlmostEqual(kappa, request, places=12)
 
 
+class TestShadowOfMeasurementOnEachPath(unittest.TestCase):
+  """Every path that publishes the measurement as shadow curvature (inactive, human turn, stall blip, pressed) goes
+  through get_shadow_of_measurement: with the fitted row and the two measurements 165 units apart it publishes the
+  band's edge, not the measurement; 275 apart (no overlap) the measurement as it is. With the yaw source, or on a
+  platform without a fitted row, it is the plain measurement. These fail if any of the four call sites in
+  lateral_angle_ext.py goes back to get_current_curvature."""
+  SPEED = 13.0
+  F150 = "FORD_F_150_MK14"
+
+  def _cs(self, angle_deg: float, pressed: bool, yaw: float):
+    return SimpleNamespace(out=SimpleNamespace(vEgoRaw=self.SPEED, steeringPressed=pressed, steeringAngleDeg=angle_deg, yawRate=yaw))
+
+  def _run(self, a, frames: int, angle_deg: float, yaw: float, pressed: bool = False, lat_active: bool = True):
+    CS = self._cs(angle_deg, pressed, yaw)
+    for _ in range(frames):
+      a.update_angle_strategy(SimpleNamespace(latActive=lat_active), CS, SimpleNamespace(curvature=0.0))
+    return CS
+
+  # Each drives the strategy onto its path and returns that frame's CS. The stall blip and the press run at 5 deg of
+  # wheel: a hand-off blip fires only with the path angle under 0.1 rad.
+  def _inactive(self, a, yaw):
+    return self._run(a, 1, 60.0, yaw, lat_active=False)
+
+  def _human_turn(self, a, yaw):
+    CS = self._run(a, 65, 60.0, yaw, pressed=True)   # the press starts past 45 deg: 3 s to latch
+    self.assertTrue(a.angle_human_turn_active)
+    return CS
+
+  def _stall_blip(self, a, yaw):
+    self._run(a, 12, 5.0, yaw, pressed=True)          # 0.6 s of press, then the release earns the hand-off blip
+    CS = self._run(a, 1, 5.0, yaw)
+    self.assertTrue(a.angle_stall_blip_active)
+    return CS
+
+  def _pressed(self, a, yaw):
+    CS = self._run(a, 3, 5.0, yaw, pressed=True)
+    self.assertFalse(a.angle_human_turn_active)
+    self.assertFalse(a.angle_stall_blip_active)
+    return CS
+
+  PATHS = (("inactive", "_inactive", 60.0), ("human turn", "_human_turn", 60.0), ("stall blip", "_stall_blip", 5.0),
+           ("pressed", "_pressed", 5.0))
+
+  @staticmethod
+  def _panda_units(angle_deg: float) -> float:
+    return tracker(EXPEDITION).get_panda_curvature(car_state(TestShadowOfMeasurementOnEachPath.SPEED, angle_deg)) * CURVATURE_TO_CAN
+
+  def test_fitted_row_publishes_the_band_edge(self):
+    for name, path, angle_deg in self.PATHS:
+      with self.subTest(path=name):
+        a = strategy(measured_units=self._panda_units(angle_deg) + 165, angle_deg=angle_deg)
+        CS = getattr(self, path)(a, 0.0)
+        measured, panda = a.inputs.get_current_curvature(CS), a.inputs.get_panda_curvature(CS)
+        self.assertAlmostEqual((measured - panda) * CURVATURE_TO_CAN, 165, delta=0.01)
+        self.assertAlmostEqual(a.bp_kappa_cmd, panda + HALF, places=12)   # 35 units short of the measurement
+        self.assertGreater(abs(a.bp_kappa_cmd - measured) * CURVATURE_TO_CAN, 30)
+
+  def test_fitted_row_disjoint_publishes_the_measurement(self):
+    for name, path, angle_deg in self.PATHS:
+      with self.subTest(path=name):
+        a = strategy(measured_units=self._panda_units(angle_deg) + 275, angle_deg=angle_deg)
+        CS = getattr(self, path)(a, 0.0)
+        measured = a.inputs.get_current_curvature(CS)
+        self.assertEqual(a.bp_kappa_cmd, measured)
+        self.assertGreater(measured, a.inputs.panda_band(CS)[1])
+
+  def test_yaw_source_publishes_the_measurement(self):
+    for name, path, angle_deg in self.PATHS:
+      with self.subTest(path=name):
+        a = strategy(pinion=False, measured_units=None)
+        yaw = -(self._panda_units(angle_deg) + 165) / CURVATURE_TO_CAN * self.SPEED   # where the fitted row would be limited
+        CS = getattr(self, path)(a, yaw)
+        self.assertIsNone(a.inputs.panda_band(CS))
+        self.assertEqual(a.bp_kappa_cmd, -yaw / self.SPEED)
+
+  def test_platform_without_a_fitted_row_publishes_the_measurement(self):
+    self.assertNotIn(self.F150, FORD_PINION_FITTED_GEOMETRY)
+    for name, path, _ in self.PATHS:
+      with self.subTest(path=name):
+        a = strategy(platform=self.F150, measured_units=None)
+        a.inputs.lp = VehicleParamsView(SimpleNamespace(steerRatio=17.0, stiffnessFactor=1.0, roll=0.01, angleOffsetDeg=2.0))
+        CS = getattr(self, path)(a, 0.0)
+        self.assertTrue(a.inputs.bp_pinion_curvature_enabled)
+        self.assertIsNone(a.inputs.panda_band(CS))
+        self.assertEqual(a.bp_kappa_cmd, -a.inputs.VM.calc_curvature(math.radians(CS.out.steeringAngleDeg - 2.0), self.SPEED, 0.01))
+
+
 class TestPandaBandThroughFirmware(BPFordTestCase):
   """Through libsafety: the two measurements 61 units apart at 60 deg of wheel and 13 m/s, and the command at the
   edge of the deviation window, turning further the same way. (61 units is where the learned-ratio model stood before
