@@ -105,11 +105,10 @@ FORD_PINION_WHEELBASE = {
 # the geometry test checks it against them instead of CarSpecs. The Python pinion path measures with the same row
 # (carcontroller_ext.InputTracker.get_current_curvature), keeping its own angle offset and roll: the learned steer
 # ratio it would otherwise use moves with the kind of driving on a vehicle the model does not fit.
-# FORD_EXPEDITION_MK4: CarSpecs carries the F-150's 3.69 m wheelbase and 17.0 steer ratio, and with them the panda
-# reads curvature 9 to 30% high on a standard-wheelbase (3.112 m) 2023 Expedition. Fitted on 188 min of one truck's
-# drives against the yaw rate with its standstill offset removed (quasi-steady frames above 9 m/s): steer ratio x
-# wheelbase 65.7 m and slip factor -0.000684; on 86 further minutes the gain against truth is 0.95 to 1.08 by speed
-# band. Provisional: one vehicle (BluePilotDev/bluepilot-lateral#52).
+# FORD_EXPEDITION_MK4: CarSpecs carries the F-150's 3.69 m wheelbase and 17.0 steer ratio, which read curvature high on
+# a standard-wheelbase (3.112 m) Expedition. The row is steer ratio x wheelbase 65.7 m and slip factor -0.000684.
+# Provisional: fitted on one standard-wheelbase truck, not checked on the Expedition MAX; the fit and its checks are
+# in BluePilotDev/bluepilot-lateral#52.
 FORD_PINION_FITTED_GEOMETRY = {
   "FORD_EXPEDITION_MK4": (-0.000684, 21.12, 3.112),
 }
@@ -117,15 +116,13 @@ FORD_PINION_FITTED_GEOMETRY = {
 # With the pinion source on, the panda accepts a shadow curvature within this much of its own measurement
 # (FORD_LIMITS(_, 150) in bluepilot_lateral/safety/ford.h; 150 units of 2e-5 1/m), and the angle strategy keeps what it
 # sends this far inside that band (carcontroller_ext.InputTracker.panda_band). The panda measures from the raw pinion
-# angle through its fixed geometry row. The Python side adds the learned angle offset and roll, and on a platform
-# without a fitted row it also uses the learned steer ratio and stiffness. The two normally agree to well under the 50
-# units between the Python clip (100) and the band, but not always: on the Expedition offset and roll have put them
-# 71 units apart on logged drives (and the learned-ratio model it used before the fitted row, 61 at its defaults and
-# 136 after a long highway drive), and a command at the edge of the Python clip then leaves the band and the panda
-# drops the frame. The panda checks against the minimum and maximum of its last six samples, which already covers a
-# wheel that is moving. The margin is for the rest: rounding on both sides, the 0.1 deg pinion resolution (about 1
-# unit), speed sampled a few ms apart, and this frame's sample falling just outside those six. It does not cover a
-# fast reversal; that frame is dropped, as it would be without this.
+# angle through its fixed geometry row; the Python side adds the learned angle offset and roll. The two can differ by
+# more than the 50 units between the Python clip (100) and the band, and a command at the edge of the Python clip then
+# leaves the band and the panda drops the frame (#52).
+# The panda checks against the minimum and maximum of its last six samples, which already covers a wheel that is
+# moving. The margin is for the rest: rounding on both sides, the 0.1 deg pinion resolution (about 1 unit), speed
+# sampled a few ms apart, and this frame's sample falling just outside those six. It does not cover a fast reversal;
+# that frame is dropped, as it would be without this.
 # Only the angle strategy does this. Curvature-primary mode clips around the same Python measurement with no such
 # step, so with the pinion source any distance between the two measurements comes off its 50 units: use the pinion
 # source with angle mode.

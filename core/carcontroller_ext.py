@@ -107,11 +107,8 @@ class InputTracker:
     liveParameters (paramsd, IMU-derived, not the car yaw sensor).
 
     A platform with a fitted pinion row (FORD_PINION_FITTED_GEOMETRY) uses that row's geometry here as well, with the
-    same angle offset and roll, instead of the learned steer ratio and stiffness. On the Expedition the learned ratio
-    follows the kind of driving (18.7 in town, 20.3 after two hours of highway), because the vehicle model's speed
-    term does not fit the truck; at 20.3 this measurement read 11 to 14% under the truck's curvature in a low-speed
-    turn, and up to 142 units away from the panda's. With the fitted row it is within 71 units of the panda's on the
-    same drives, the difference being the offset and roll the panda does not apply.
+    same angle offset and roll, instead of the learned steer ratio and stiffness, which on such a vehicle move with the
+    kind of driving. The offset and roll are then all that separate this measurement from the panda's.
     """
     if self.bp_pinion_curvature_enabled:
       angle_offset_deg = self.lp.angleOffsetDeg if self.lp is not None else 0.0

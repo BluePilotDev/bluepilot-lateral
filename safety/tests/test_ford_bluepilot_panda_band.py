@@ -105,8 +105,7 @@ HALF = PINION_SHADOW_BAND - PINION_SHADOW_BAND_MARGIN
 
 class TestFittedPinionMeasurement(unittest.TestCase):
   """On a platform with a fitted row the Python side measures with that row, plus its own angle offset and roll. The
-  learned steer ratio and stiffness are left out: on the Expedition the ratio moved from 18.7 to 20.3 with the kind of
-  driving, and at 20.3 the old measurement read 11 to 14% under the truck in a low-speed turn."""
+  learned steer ratio and stiffness are left out: on such a vehicle they move with the kind of driving (#52)."""
   POINTS = ((10.0, 84.0), (13.0, 60.0), (13.0, -60.0), (20.0, 20.0), (31.0, -5.0), (0.0, 30.0))
 
   def _learned(self, t, ratio=17.0, stiffness=1.0, offset=0.0, roll=0.0):
@@ -518,8 +517,7 @@ class TestShadowOfMeasurementOnEachPath(unittest.TestCase):
 
 class TestPandaBandThroughFirmware(BPFordTestCase):
   """Through libsafety: the two measurements 61 units apart at 60 deg of wheel and 13 m/s, and the command at the
-  edge of the deviation window, turning further the same way. (61 units is where the learned-ratio model stood before
-  the Python side measured with the fitted row; offset and roll have reached 71 on the logged drives.)"""
+  edge of the deviation window, turning further the same way."""
   CANFD = True
   PARAM_SP = safety_param(EXPEDITION)
   cnt = 0

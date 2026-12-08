@@ -216,8 +216,9 @@ class TestFordBPPinionGeometryTable(unittest.TestCase):
   """The C geometry table must match CarSpecs + calc_slip_factor(VehicleModel(CP)) for every
   platform in FORD_PINION_GEOMETRY_INDEX, so it cannot rot as platforms change. Where BluePilot
   deliberately uses another wheelbase (FORD_PINION_WHEELBASE), the row uses that one, and so does
-  the Python pinion path. A row fitted to drive data (FORD_PINION_FITTED_GEOMETRY) holds the fitted values instead;
-  the Python pinion path keeps CarSpecs and the learned parameters for it."""
+  the Python pinion path. A row fitted to drive data (FORD_PINION_FITTED_GEOMETRY) holds the fitted values instead,
+  and on that platform the Python pinion path measures with the same row (plus its angle offset and roll); it keeps
+  CarSpecs and the learned parameters only on the platforms without one."""
 
   def _assert_row_matches_carspecs(self, car, idx):
     if car in FORD_PINION_FITTED_GEOMETRY:

@@ -77,7 +77,9 @@ SETTINGS: tuple[Setting, ...] = (
   Setting("FordPrefSteerAngleCurvature", bool, False, STARTUP, "Use Pinion Yaw Sensor",
           "Measures how the car is turning from the steering pinion angle sensor instead of a faulty RCM yaw sensor " +
           '(symptoms: "Turn Exceeds Steering Limit" warnings, weak curve tracking, "Service AdvanceTrac"). Check with ' +
-          "tools/ford_yaw_health_check.py. Applies the next time the car starts. Not available on the Edge."),
+          "tools/ford_yaw_health_check.py. Applies the next time the car starts. Not available on the Edge. Use it with " +
+          "angle mode. On the Expedition it uses a steering geometry fitted on one standard-wheelbase truck: " +
+          "provisional, and not checked on the Expedition MAX."),
 )
 
 _BY_KEY = {s.key: s for s in SETTINGS}
