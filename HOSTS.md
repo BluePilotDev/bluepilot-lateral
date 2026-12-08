@@ -82,7 +82,7 @@ Every key in `opendbc.bluepilot_lateral.core.values_ext.BP_LATERAL_PARAMS` (the 
 | 5 `BP_LATERAL` | the panda runs the BluePilot steering checks; the car controller sends the 4-signal messages only when it's set |
 | 0 `STEER_ANGLE_CURVATURE`, 1-4 geometry index | the pinion angle replaces the yaw rate as the curvature measurement, on platforms with a row in the pinion table |
 
-Use the pinion source with angle mode: only angle mode keeps its command inside the panda's own pinion measurement band (`values_ext.PINION_SHADOW_BAND`). The Expedition's row (`values_ext.FORD_PINION_FITTED_GEOMETRY`) is fitted on one standard-wheelbase truck: provisional, and not checked on the Expedition MAX, which gets the same row (#52).
+On the Expedition, use the pinion source with angle mode: on a platform with a fitted row only angle mode keeps its command inside the panda's own pinion measurement band (`values_ext.PINION_SHADOW_BAND`). The Expedition is the only such platform today; on every other platform neither mode keeps the command inside the band, so the advice does not apply there. The Expedition's row (`values_ext.FORD_PINION_FITTED_GEOMETRY`) is fitted on one standard-wheelbase truck: provisional, and not checked on the Expedition MAX, which gets the same row (#52).
 
 The panda keeps what it was given at init: changing `disable_BP_lat_UI` while driving takes full effect at the next init.
 

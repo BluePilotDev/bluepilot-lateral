@@ -1,9 +1,10 @@
+import re
 import unittest
 
 from ..params import manifest
 from ..params.manifest import SETTINGS, PER_FRAME_KEYS, startup_value, value
 from ..params.param_store import ParamStore
-from ..core.values_ext import BP_LATERAL_PARAMS
+from ..core.values_ext import BP_LATERAL_PARAMS, FORD_PINION_FITTED_GEOMETRY
 
 
 def _store(**kv):
@@ -98,6 +99,19 @@ class TestSettingsManifest(unittest.TestCase):
       value(_store(), "FordPrefSteerAngleCurvature")  # startup only
     with self.assertRaises(AssertionError):
       startup_value({}, "FordLowSpeedFactor_ang")  # per frame only
+
+  def test_pinion_angle_mode_advice_names_the_fitted_platforms(self):
+    """Angle mode keeps its command inside the panda's pinion band only on a platform with a fitted row
+    (carcontroller_ext.InputTracker.panda_geometry is None on every other), so the pinion setting gives that advice
+    for those platforms alone. A new fitted row fails this until its platform is named here and in the text."""
+    names = {"FORD_EXPEDITION_MK4": "Expedition"}
+    self.assertEqual(set(FORD_PINION_FITTED_GEOMETRY), set(names))
+    description = next(s.description for s in SETTINGS if s.key == "FordPrefSteerAngleCurvature")
+    advice = [sentence for sentence in re.split(r"(?<=\.) ", description) if "angle mode" in sentence]
+    self.assertTrue(advice)
+    for sentence in advice:
+      with self.subTest(sentence=sentence):
+        self.assertTrue(any(sentence.startswith(f"On the {name},") for name in names.values()))
 
 
 if __name__ == "__main__":

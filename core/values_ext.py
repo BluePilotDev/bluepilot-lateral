@@ -114,8 +114,9 @@ FORD_PINION_FITTED_GEOMETRY = {
 }
 
 # With the pinion source on, the panda accepts a shadow curvature within this much of its own measurement
-# (FORD_LIMITS(_, 150) in bluepilot_lateral/safety/ford.h; 150 units of 2e-5 1/m), and the angle strategy keeps what it
-# sends this far inside that band (carcontroller_ext.InputTracker.panda_band). The panda measures from the raw pinion
+# (FORD_LIMITS(_, 150) in bluepilot_lateral/safety/ford.h; 150 units of 2e-5 1/m). On a platform with a fitted row
+# (above) the angle strategy keeps what it sends this far inside that band (carcontroller_ext.InputTracker.panda_band);
+# on every other platform panda_band is None and neither mode does. The panda measures from the raw pinion
 # angle through its fixed geometry row; the Python side adds the learned angle offset and roll. The two can differ by
 # more than the 50 units between the Python clip (100) and the band, and a command at the edge of the Python clip then
 # leaves the band and the panda drops the frame (#52).
@@ -124,8 +125,9 @@ FORD_PINION_FITTED_GEOMETRY = {
 # sampled a few ms apart, and this frame's sample falling just outside those six. It does not cover a fast reversal;
 # that frame is dropped, as it would be without this.
 # Only the angle strategy does this. Curvature-primary mode clips around the same Python measurement with no such
-# step, so with the pinion source any distance between the two measurements comes off its 50 units: use the pinion
-# source with angle mode.
+# step, so with the pinion source any distance between the two measurements comes off its 50 units: on a platform with
+# a fitted row (today the Expedition), use the pinion source with angle mode. Elsewhere the mode makes no difference to
+# the band.
 PINION_SHADOW_BAND = 0.003
 PINION_SHADOW_BAND_MARGIN = 0.0004
 # The panda checks the shadow curvature only above curvature_error_min_speed (10 m/s, safety/ford.h) of its own wheel-speed
