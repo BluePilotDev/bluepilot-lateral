@@ -1,5 +1,6 @@
 """The steering modules' own numbers that the table rows (core/strategy.py) and the panda's gain curves
 (core/limits.py, safety/ford_gain_curves.h) take from a module's files. Generated: do not edit by hand.
+The comment wording in this repo was adjusted by hand; the generator is to be brought in line (#68).
 
 This file and the panda's tables (safety/ford_bounds.h, ford_gain_curves.h, ford_limit_tables.h) are generated
 outside this repo from each module's own calibration; the tests here (tests/test_limits.py,

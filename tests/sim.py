@@ -148,7 +148,7 @@ class Sim:
     (MADS) when lat_active is True. pscm_state None: the module as a real one, Available until it is asked and then Active
     (control in progress), so a row that follows the command at once before control leaves that state.
     yaw_rate_077: the compensated yaw rate the brake module sends, rad/s in the car's sign as 0x091's; None: the car's
-    yaw rate (no learnt offset). Returns the steering frames the panda saw in the step."""
+    yaw rate (no learned offset). Returns the steering frames the panda saw in the step."""
     if pscm_state is None:
       pscm_state = 2 if self.asked else 1
     self.t += 10_000_000

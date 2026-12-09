@@ -108,7 +108,7 @@ class PscmIdentity:
 
 
 # The host's record of what this car's steering module last answered (on sunnypilot the FordLateralSupport param,
-# kept by bluepilot/selfdrive/car/ford_lateral_support.py): these keys, under the car's VIN.
+# kept by BluePilot's openpilot side): these keys, under the car's VIN.
 # the fields saved per car (VIN) in the FordLateralSupport param
 LAST_ANSWER_KEYS = ((DID_STRATEGY, "strategy"), (DID_DATA_FILE, "dataFile"), (DID_CALIBRATION, "calibration"))
 
@@ -139,7 +139,7 @@ def fill_from_last_answer(CP, last: dict | None) -> bool:
     return False
   # a part number the module did answer that isn't the record's says its software may have changed since: the rest of
   # the record would pair this start's answer with another software's, a pair the table may hold but the module doesn't
-  # run. The fallback, and the next start (or Re-read Steering Module) reads again
+  # run. The fallback, and the next start (or a re-read the host asks for) reads again
   answered = {DID_STRATEGY: now.strategy, DID_DATA_FILE: now.data_file, DID_CALIBRATION: now.calibration}  # what it answered now
   if any(number and numbers[did] and number != numbers[did] for did, number in answered.items()):  # one differs from the record:
     return False  # give nothing back
@@ -186,7 +186,7 @@ class Preview:
   (from_module); nothing of it is typed here.
 
   The module looks ahead a time T that shortens with the curvature it is following, and clamps the
-  distance travelled in T between two tables by speed. The controller keeps its own copy of T from
+  distance traveled in T between two tables by speed. The controller keeps its own copy of T from
   the curvature it has sent (carcontroller_ext._path): it falls at once and recovers at the module's
   rate. Where the module's T falls more slowly, the controller's K2 is the higher of the two. That is
   the side to err on: a K2 held too high sends less path angle and costs a little tracking, and one

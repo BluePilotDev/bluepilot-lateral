@@ -9,7 +9,7 @@ from ...core.values_ext import ford_lateral_flags, ford_safety_param  # the star
 from ...host_types import SupportLevel  # support levels
 from ...params.manifest import startup_value  # read a setting as of car start
 
-# The param that holds what this car's steering module last answered (bluepilot/selfdrive/car/ford_lateral_support.py),
+# The param that holds what this car's steering module last answered (kept by BluePilot's openpilot side),
 # in sunnypilot's init params (sunnypilot/selfdrive/car/interfaces.py initialize_params)
 LAST_ANSWER_PARAM = "FordLateralSupport"
 

@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       base:
-        description: sunnypilot/opendbc ref to test on (default the upstream commit bp-opendbc contains)
+        description: sunnypilot/opendbc ref to test on (default the upstream commit the checked-out ford-op/opendbc branch is based on)
         required: false
 
 permissions:
