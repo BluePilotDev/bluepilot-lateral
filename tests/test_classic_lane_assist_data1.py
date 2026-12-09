@@ -8,7 +8,7 @@ from pathlib import Path
 from ...can.dbc import DBC
 from ..can import fordcan_ext
 
-DECLARATIONS = Path(__file__).resolve().parents[1] / "safety" / "ford_declarations.h"
+DECLARATIONS = Path(__file__).resolve().parents[1] / "safety" / "classic" / "ford_declarations.h"
 CURVATURE_TO_CAN = 50000  # curvature CAN units per 1/m (FORD_LIMITS .curvature_to_can)
 
 
@@ -31,12 +31,12 @@ def _dbc_bits(sig):
 class TestLaneAssistData1(unittest.TestCase):
   def test_python_and_c_agree(self):
     c = DECLARATIONS.read_text()
-    self.assertEqual(_c_define(c, "FORD_BP_LKA_ANGLE_MODE_BYTE"), fordcan_ext.BP_LKA_ANGLE_MODE_BYTE)
-    self.assertEqual(_c_define(c, "FORD_BP_LKA_ANGLE_MODE_MASK"), fordcan_ext.BP_LKA_ANGLE_MODE_MASK)
-    self.assertEqual(_c_define(c, "FORD_BP_LKA_SHADOW_MSB_BYTE"), fordcan_ext.BP_LKA_SHADOW_MSB_BYTE)
-    self.assertEqual(_c_define(c, "FORD_BP_LKA_SHADOW_LSB_BYTE"), fordcan_ext.BP_LKA_SHADOW_LSB_BYTE)
+    self.assertEqual(_c_define(c, "FORD_BPC_LKA_ANGLE_MODE_BYTE"), fordcan_ext.BP_LKA_ANGLE_MODE_BYTE)
+    self.assertEqual(_c_define(c, "FORD_BPC_LKA_ANGLE_MODE_MASK"), fordcan_ext.BP_LKA_ANGLE_MODE_MASK)
+    self.assertEqual(_c_define(c, "FORD_BPC_LKA_SHADOW_MSB_BYTE"), fordcan_ext.BP_LKA_SHADOW_MSB_BYTE)
+    self.assertEqual(_c_define(c, "FORD_BPC_LKA_SHADOW_LSB_BYTE"), fordcan_ext.BP_LKA_SHADOW_LSB_BYTE)
     # the panda turns the raw value (scale BP_LKA_SHADOW_CURVATURE_SCALE) into curvature CAN units
-    self.assertAlmostEqual(_c_define(c, "FORD_BP_LKA_SHADOW_RAW_TO_CAN"), fordcan_ext.BP_LKA_SHADOW_CURVATURE_SCALE * CURVATURE_TO_CAN)
+    self.assertAlmostEqual(_c_define(c, "FORD_BPC_LKA_SHADOW_RAW_TO_CAN"), fordcan_ext.BP_LKA_SHADOW_CURVATURE_SCALE * CURVATURE_TO_CAN)
 
   def test_side_channel_bits_are_free_in_the_dbc(self):
     used = set().union(*(_dbc_bits(s) for s in DBC("ford_lincoln_base_pt").msgs[970].sigs.values()))

@@ -15,9 +15,9 @@ from ...can.packer import CANPacker
 from ...car.ford import fordcan
 from ...car.ford.interface import CarInterface
 from ...car.ford.values import CAR, FordFlags
-from ..core.carcontroller_ext import BluePilotLateral
-from ..core.lateral_angle_ext import FORD_DBC_PATH_ANGLE_MAX, FORD_DBC_PATH_ANGLE_MIN, PATH_ANGLE_LIMIT
-from ..core.lateral_curv_ext import PrimaryLateralControl
+from ..classic.controller import ClassicLateral as BluePilotLateral
+from ..classic.lateral_angle_ext import FORD_DBC_PATH_ANGLE_MAX, FORD_DBC_PATH_ANGLE_MIN, PATH_ANGLE_LIMIT
+from ..classic.lateral_curv_ext import PrimaryLateralControl
 from ..core.values_ext import FordSafetyFlagsSP
 from .test_lat_ctl2_checksum import DBC_NAME, _raw
 

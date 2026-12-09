@@ -46,6 +46,19 @@ class TestCoreImports(unittest.TestCase):
       for module in _imports(path):
         self.assertFalse(module.startswith(forbidden), f"{rel} imports {module}")
 
+  def test_core_imports_nothing_of_the_layer(self):
+    """The core (core/, can/, safety/) steers a Ford without BluePilot's layer (layer/: the health check, the
+    status, the host's per-frame inputs, the delay learner's seeds): it imports nothing of it, nor the host's input
+    and status types (host_types.LateralInputs, LateralStatus)."""
+    files = [p for d in ("core", "can", "safety") for p in sorted((LIBRARY / d).rglob("*.py")) if "tests" not in p.parts]
+    self.assertTrue(files)
+    forbidden = ("<host>.bluepilot_lateral.layer", "<host>.bluepilot_lateral.core.health",
+                 "<host>.bluepilot_lateral.host_types.LateralInputs", "<host>.bluepilot_lateral.host_types.LateralStatus")
+    for path in files:
+      rel = path.relative_to(LIBRARY)
+      for module in _imports(path):
+        self.assertFalse(module.startswith(forbidden), f"{rel} imports {module}")
+
   def test_no_absolute_host_imports(self):
     files = [p for p in sorted(LIBRARY.rglob("*.py")) if ".git" not in p.parts]
     self.assertTrue(files)

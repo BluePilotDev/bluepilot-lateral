@@ -6,15 +6,16 @@ from ...can import CANPacker
 from ...car.ford import fordcan
 from ...car.ford.interface import CarInterface
 from ...car.ford.values import CAR
-from ..core.carcontroller_ext import BluePilotLateral
-from ..core.lateral_curv_ext import LateralResult, PrimaryLateralControl
+from ..classic.controller import ClassicLateral as BluePilotLateral
+from ..classic.lateral_curv_ext import LateralResult, PrimaryLateralControl
 from ..core.values_ext import FordSafetyFlagsSP
-from ..host_types import LateralStatus
+from ..host_types import ClassicStatus
 
 # the names BP7's controllerStateBP publisher reads off its car controller (bp_card_publisher.py):
-# a rename or a dropped value breaks BP7's UI
+# a rename or a dropped value breaks BP7's UI. disable_BP_lat_UI is gone: with it on, classic/ doesn't run (the host's
+# stock path does, and layer/lateral.py's status says so)
 STATUS_NAMES = ["lateralUncertainty", "angleRateLimited", "curvatureRateLimited", "curvatureDeviationLimited",
-                "humanTurnLateralPaused", "stallBlipActive", "disable_BP_lat_UI", "primary_lateral_control"]
+                "humanTurnLateralPaused", "stallBlipActive", "primary_lateral_control"]
 
 
 def _bp():
@@ -35,19 +36,19 @@ class TestLateralStatus(unittest.TestCase):
     self.bp.angle.angle_human_turn_active = True
     self.bp.angle.angle_stall_blip_active = True
     self.bp.shared.bp_curvature_deviation_limited = True
-    self.bp.disable_BP_lat_UI = True
+    self.bp.human_turn_paused = True
 
   def test_names(self):
-    self.assertEqual([f.name for f in fields(LateralStatus)], STATUS_NAMES)
+    self.assertEqual([f.name for f in fields(ClassicStatus)], STATUS_NAMES)
 
   def test_angle_values_read_false_outside_angle_mode(self):
-    # as BP7 sets them: only angle mode runs the path_angle clip, the rate sim, the human-turn pause and the blip
+    # as BP7 sets them: only angle mode runs the path_angle clip, the rate sim and the blip. The driver's-turn pause
+    # (the inactive frame) is in both modes here
     self.bp.curv.primary_lateral_control = PrimaryLateralControl.curvature
     s = self.bp.status()
     self.assertEqual((s.angleRateLimited, s.curvatureRateLimited, s.humanTurnLateralPaused, s.stallBlipActive),
-                     (False, False, False, False))
+                     (False, False, True, False))
     self.assertTrue(s.curvatureDeviationLimited)  # either mode's strategy sets it
-    self.assertTrue(s.disable_BP_lat_UI)
     self.assertEqual(s.primary_lateral_control, 0)
 
   def test_angle_mode_values(self):
@@ -62,10 +63,9 @@ class TestLateralStatus(unittest.TestCase):
     # one source at a time, so two swapped sources can't pass
     sources = {"angleRateLimited": (self.bp.angle, "bp_angle_rate_limited"),
                "curvatureRateLimited": (self.bp.angle, "bp_curvature_rate_limited"),
-               "humanTurnLateralPaused": (self.bp.angle, "angle_human_turn_active"),
+               "humanTurnLateralPaused": (self.bp, "human_turn_paused"),
                "stallBlipActive": (self.bp.angle, "angle_stall_blip_active"),
-               "curvatureDeviationLimited": (self.bp.shared, "bp_curvature_deviation_limited"),
-               "disable_BP_lat_UI": (self.bp, "disable_BP_lat_UI")}
+               "curvatureDeviationLimited": (self.bp.shared, "bp_curvature_deviation_limited")}
     self.bp.curv.primary_lateral_control = PrimaryLateralControl.angle
     for field, (obj, attr) in sources.items():
       for o, a in sources.values():
@@ -79,9 +79,10 @@ class TestLateralStatus(unittest.TestCase):
     self.bp.angle.update_angle_strategy = lambda *a: _result(0.25)
     self.bp.curv.update = lambda *a: _result(0.5)
     cc = SimpleNamespace(latActive=True)
+    cs = SimpleNamespace(out=SimpleNamespace(steeringPressed=False, steeringAngleDeg=0.0))
     for mode, expected in ((PrimaryLateralControl.angle, 0.25), (PrimaryLateralControl.curvature, 0.5)):
       self.bp.curv.primary_lateral_control = mode
-      self.bp.step_lateral(cc, None, None, 0.0)
+      self.bp.step_lateral(cc, cs, None, 0.0)
       self.assertEqual(self.bp.status().lateralUncertainty, expected, mode)
 
 

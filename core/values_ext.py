@@ -1,7 +1,14 @@
-from ...car import structs
-from ...car.lateral import AngleSteeringLimits
-from .. import host_types
-from ..params.manifest import PER_FRAME_KEYS, startup_value
+# ---- plain-English guide ----
+# At car start, BluePilot picks ONE of three lateral controllers and tells the panda which safety check to run, by
+# setting bits in a number sent over USB (the "second safety param"). This file defines those bits and makes the choice:
+#   disable_BP_lat_UI on            -> 0 (comma's stock controller and check)
+#   Database Tuning on + a row      -> bit 6 + the row's bound number (firmware control, core/)
+#   anything else                   -> bit 5 + pinion bits (BluePilot's classic lateral, classic/ = bp-dev's)
+# The choice holds for the whole drive; a setting changed while driving takes effect at the next start.
+# ---------------------------------
+from ...car import structs  # openpilot's message types
+from ..params.manifest import startup_value  # reads a setting as it was at car start
+from .strategy import FALLBACK_ROW, match_car  # the fallback row and the database lookup
 
 
 class FordSafetyFlagsSP:
@@ -9,154 +16,98 @@ class FordSafetyFlagsSP:
   (current_safety_param_sp, USB control 0xdf), not the main safetyConfigs[].safetyParam (HOSTS.md).
   ford_bp_init reads it with GET_FLAG(current_safety_param_sp, ...), same pattern as Subaru
   STOP_AND_GO (subaru_common.h). Plain int constants, not IntFlag: the param must stay a plain int
-  through the host's serialization.
+  through the host's serialization. Pinned to ford_bp_init by tests/test_safety_param_bits.py.
+
+  Three checks, chosen at car init, and at most one runs:
+    - bit 6 set: firmware control, the panda's check for this car's steering module (safety/ford.h ford_bp_lmc_tx), with
+      the module's bound in bits 7-11;
+    - else bit 5 set: BluePilot's own lateral (classic/), its check (safety/classic/ford.h ford_bpc_lmc_tx), with bits
+      0-4 its pinion source, in bp-dev's layout (BluePilotDev/bluepilot-lateral);
+    - neither: the host's stock check, verbatim.
   """
-  # Bit layout of the SP safety param (mirrored in ford_bp_init, bluepilot_lateral/safety/ford.h; pinned by
-  # tests/test_safety_param_bits.py):
-  #   bit 0    STEER_ANGLE_CURVATURE (pinion-sourced curvature measurement)
-  #   bits 1-4 pinion geometry index (FORD_PINION_GEOMETRY_SHIFT / FORD_PINION_GEOMETRY_INDEX)
-  #   bit 5    BP_LATERAL: the panda runs the 4-signal checks (ford_lmc_checks) instead of
-  #            upstream's stock curvature-only checks. Clear = upstream safety, verbatim.
-  STEER_ANGLE_CURVATURE = 1
-  BP_LATERAL = 1 << 5
+  # classic (bp-dev's layout, unchanged): bit 0 the pinion-sourced curvature measurement, bits 1-4 its geometry index
+  # (classic/values.py FORD_PINION_GEOMETRY_INDEX), bit 5 BluePilot's own check
+  STEER_ANGLE_CURVATURE = 1  # bit 0: classic measures curvature from the pinion angle
+  PINION_GEOMETRY_SHIFT = 1  # the geometry index starts at bit 1
+  PINION_GEOMETRY = 0xF << PINION_GEOMETRY_SHIFT  # bits 1-4: which steering geometry (4 bits)
+  BP_LATERAL = 1 << 5  # bit 5: run classic's panda check
+  # bit 6: firmware control, the panda runs the check for this car's steering module (ford_bp_lmc_tx). It wins over bit 5
+  BP_FIRMWARE = 1 << 6  # bit 6: run firmware control's panda check
+  # bits 7-11: the number of the panda's bound for this car's steering module (StrategyRow.panda_bound; core/module_tables.py
+  # PANDA_BOUNDS, safety/ford_bounds.h). Each number names one pair, the module's own path angle gain curve and its own
+  # CAN FD lateral acceleration table, taken from its own calibration, confirmed and reviewed; the panda, not the host, holds the pair.
+  # 0, or a number the panda doesn't have: no bound, so no path angle and comma's cap on CAN FD. Numbers are
+  # assigned once and never reused (tests/test_safety_param_bits.py pins each to its pair). One contiguous field and no
+  # marker bit: pandad flashes the panda from the same tree before it sets the safety mode, so the panda and the host
+  # always read one layout. Read only with bit 6
+  BP_BOUND_SHIFT = 7  # the bound number starts at bit 7
+  # 5 bits: bound numbers 0-31
+  BOUND_MAX = 0x1F              # 31 numbers
+  BP_BOUND = BOUND_MAX << BP_BOUND_SHIFT  # bits 7-11
 
 
-# Geometry-table index for the steering-angle curvature measurement, packed into
-# the startup safety bits 1-4 when STEER_ANGLE_CURVATURE is set. Must match the
-# ford_pinion_geometry table in bluepilot_lateral/safety/ford.h row for row.
-# Index 0 is reserved as invalid: the firmware treats flag-set-but-no-index as feature
-# off, so a half-configured param can never select the wrong geometry silently.
-# Platforms with no row are in FORD_NO_PINION_PLATFORMS. Indices stay aligned with the C table.
-# BluePilot: the per-platform tables key on the platform name (CP.carFingerprint), not the CAR enum,
-# so a row for a platform some host lacks never breaks import there; it just never matches.
-# FORD_HOST_ONLY_PLATFORMS lists the names with rows here that upstream opendbc's CAR doesn't have; any
-# name a host's CAR lacks must be on it (tests/test_platform_tables.py).
-FORD_HOST_ONLY_PLATFORMS: frozenset[str] = frozenset({
-  "FORD_EDGE_MK2",     # StarPilot
-  "FORD_MONDEO_MK5",   # BP7, StarPilot
-  "FORD_TRANSIT_MK5",  # StarPilot
-})
-# No pinion geometry row, so no STEER_ANGLE_CURVATURE (the setting no-ops and the yaw source is kept):
-FORD_NO_PINION_PLATFORMS: frozenset[str] = frozenset({
-  # ALT_STEER_ANGLE: reads a RELATIVE pinion angle (SteeringPinion_Data_Alt + learned offset) and lacks the
-  # absolute measurement this needs
-  "FORD_EDGE_MK2",
-  # LKA steering through Lane_Assist_Data1 alone: no BluePilot lateral at all
-  "FORD_TRANSIT_MK5",
-})
-
-FORD_PINION_GEOMETRY_SHIFT = 1
-FORD_PINION_GEOMETRY_INDEX = {
-  "FORD_BRONCO_SPORT_MK1": 1,
-  "FORD_ESCAPE_MK4": 2,
-  "FORD_ESCAPE_MK4_5": 3,
-  "FORD_EXPEDITION_MK4": 4,
-  "FORD_EXPLORER_MK6": 5,
-  "FORD_FOCUS_MK4": 6,
-  "FORD_F_150_LIGHTNING_MK1": 7,
-  "FORD_F_150_MK14": 8,
-  "FORD_MAVERICK_MK1": 9,
-  "FORD_MONDEO_MK5": 10,
-  "FORD_MUSTANG_MACH_E_MK1": 11,
-  "FORD_RANGER_MK2": 12,
-}
+# read the bound number out of the bits
+def bound_of(bits: int) -> int:
+  """The bound number these startup bits name, as safety/ford.h ford_bp_init reads it (0: none)."""
+  return (bits & FordSafetyFlagsSP.BP_BOUND) >> FordSafetyFlagsSP.BP_BOUND_SHIFT  # mask bits 7-11 and shift down
 
 
+# is bit 6 (firmware control) set?
+def firmware_control(bits: int) -> bool:
+  """These startup bits run firmware control (the panda's check for the module, core/carcontroller_ext.py)."""
+  return bool(bits & FordSafetyFlagsSP.BP_FIRMWARE)
+
+
+# is bit 5 set without bit 6 (classic)?
+def classic_control(bits: int) -> bool:
+  """These startup bits run BluePilot's own lateral (classic/): bit 5 without bit 6."""
+  return bool(bits & FordSafetyFlagsSP.BP_LATERAL) and not firmware_control(bits)
+
+
+class FordLateralFlagsSP:
+  """BluePilot's Ford bits in CarParamsSP.flags (the host's car-specific flags, never sent to the panda), set at car
+  init by the host adapter."""
+  # "Disable BP Lateral Control" was on at car init: comma's stock car controller runs exactly as comma wrote it,
+  # its smoothing (anti_overshoot) included. Clear, with no BluePilot lateral: the fallback, which leaves that out
+  BP_LATERAL_SWITCHED_OFF = 1 << 0  # bit 0 of CarParamsSP.flags
+
+
+# build the host-only flag bits
+def ford_lateral_flags(CP: structs.CarParams, params_dict: dict[str, str]) -> int:
+  """The bits of FordLateralFlagsSP for this car, from the startup setting."""
+  if CP.brand != 'ford':  # not a Ford: none
+    return 0  # (none)
+  # "Disable BP Lateral Control" on: set the flag; else none
+  return FordLateralFlagsSP.BP_LATERAL_SWITCHED_OFF if startup_value(params_dict, "disable_BP_lat_UI") else 0
+
+
+# does firmware control steer this car?
+def firmware_row_matched(CP: structs.CarParams, params_dict: dict[str, str]) -> bool:
+  """Firmware control steers this car: the setting is on and the steering module has a row of its own (not the
+  fallback). Call it after the firmware query (CP.carFw)."""
+  if CP.brand != 'ford' or startup_value(params_dict, "disable_BP_lat_UI"):  # not a Ford, or BP lateral disabled: no
+    return False  # (no)
+  if not startup_value(params_dict, "FordPrefFirmwareLateral"):  # "Database Tuning" off: no
+    return False  # (no)
+  return match_car(CP).plan is not FALLBACK_ROW  # yes only if the database has a real row for this module (not the fallback)
+
+
+# ===== the one decision at car start: which bits to send the panda =====
 def ford_safety_param(CP: structs.CarParams, params_dict: dict[str, str]) -> int:
   """The startup safety bits for this car, from the startup settings (HOSTS.md). A host ORs them into the
-  second safety param it sends the panda (current_safety_param_sp, USB 0xdf) at car init."""
-  # Steering-angle curvature measurement (bad-yaw-sensor workaround): the STEER_ANGLE_CURVATURE flag +
-  # the platform geometry-table index; the control side mirrors the same flag
-  # (carcontroller_ext.InputTracker.get_current_curvature). Platforms without a geometry row silently
-  # keep stock yaw behavior -- the toggle no-ops rather than half-configuring.
-  bits = 0
-  if CP.brand == 'ford':
-    # BluePilot 4-signal lateral: tell the panda to run the BP checks. Read once here, at init;
-    # the carcontroller sends 4-signal messages only when this bit is set. Changing the setting
-    # while driving does not change the panda: stock messages are then judged by the BP
-    # envelope (which is not identical to the stock one), so the setting takes full effect at
-    # the next init. Same property as openpilot longitudinal.
-    bp_lateral = not startup_value(params_dict, "disable_BP_lat_UI")
-    if bp_lateral:
-      bits |= FordSafetyFlagsSP.BP_LATERAL
-
-    # The pinion-sourced measurement is a BP lateral feature: its wider error band and the
-    # Python side's yaw-vs-pinion handling only line up on the BP path, so it is off whenever
-    # BP lateral is off (ford_bp_init enforces the same on the panda).
-    steer_angle_curvature = bp_lateral and startup_value(params_dict, "FordPrefSteerAngleCurvature")
-    if steer_angle_curvature:
-      geometry_index = FORD_PINION_GEOMETRY_INDEX.get(CP.carFingerprint)
-      if geometry_index is not None:
-        bits |= FordSafetyFlagsSP.STEER_ANGLE_CURVATURE | (geometry_index << FORD_PINION_GEOMETRY_SHIFT)
-  return bits
-
-
-# Pinion geometry wheelbase (m) where BluePilot deliberately differs from CarSpecs. Used by both the
-# C table (ford_pinion_geometry in bluepilot_lateral/safety/ford.h) and the Python pinion path
-# (carcontroller_ext.pinion_vehicle_model), so the two layers convert pinion angle the same way.
-# FORD_F_150_MK14: the trucks with lane centering come in 3.68 and 3.99 m wheelbases and nothing on
-# the car tells them apart; the average keeps either within about 4% (#21).
-FORD_PINION_WHEELBASE = {
-  "FORD_F_150_MK14": 3.84,
-}
-
-
-# BluePilot: Max curvature for steering command (m^-1), from DBC file limits
-CURVATURE_MAX = 0.02
-
-# BluePilot: Curvature rate limits — 3-point breakpoints for smoother lateral control.
-# Upstream opendbc uses 2-point ([5, 25]) with more conservative values.
-# These allow higher rates at low speed for responsiveness, lower rates at mid-speed
-# for comfort, and very low rates at highway speed for stability.
-#
-# Control (Python) uses stricter windup than unwind so OP stays inside panda when apply_std
-# picks the wrong table vs ford_bp_curvature_cmd_checks. Safety firmware is looser than both: its
-# up table is the control's down table, and its down table is 1% looser again — see
-# bluepilot_lateral/safety/ford.h FORD_LIMITS.
-_BP_ANGLE_RATE_UP: tuple[list[float], list[float]] = ([5, 16, 25], [0.0025, 0.0012, 0.00008])
-_BP_ANGLE_RATE_DOWN: tuple[list[float], list[float]] = ([5, 16, 25], [0.0025, 0.0014, 0.00018])
-BP_ANGLE_LIMITS = AngleSteeringLimits(
-  0.02,  # Max curvature for steering command, m^-1
-  _BP_ANGLE_RATE_UP,
-  _BP_ANGLE_RATE_DOWN,
-)
-
-
-# The model's prediction times, part of the host contract (host_types.py); the strategies read it from here.
-MODEL_T_IDXS = host_types.MODEL_T_IDXS
-
-
-# The per-frame settings a host publishes every frame (HOSTS.md; hosts import this name from here). The
-# settings, their defaults and how they are read are in params/manifest.py.
-BP_LATERAL_PARAMS = PER_FRAME_KEYS
-
-# Lane change smoothing, both modes: speed breakpoints (m/s) and the low-speed factor
-LANE_CHANGE_FACTOR_BP = (4.4, 40.23)
-LANE_CHANGE_FACTOR_LOW = 0.95
-
-
-# Angle mode's per-platform high-speed gain defaults (low curvature, high curvature); any other
-# platform gets ANGLE_GAIN_CAN. Read by lateral_angle_ext.update_angle_params.
-# CAN vehicles (Escape MK4, Bronco Sport, Explorer, Maverick, Edge)
-ANGLE_GAIN_CAN = (1.00, 1.15)
-# CAN-FD body-on-frame trucks (F-150, Lightning, Ranger)
-ANGLE_GAIN_CANFD_BOF = (0.95, 0.95)
-# Expedition MK4: its own base, 1.5x the body-on-frame values, as BluePilot 7 has since
-# BluePilotDev/bluepilot#220 (an owner had FordHighSpeedFactor_ang at its 1.5 ceiling and wanted more).
-# Provisional there too; kept so a truck moving from BP7 steers the same with the same settings.
-ANGLE_GAIN_EXPEDITION = (ANGLE_GAIN_CANFD_BOF[0] * 1.5, ANGLE_GAIN_CANFD_BOF[1] * 1.5)
-# CAN-FD unibody SUVs (Mustang Mach-E, Escape MK4.5)
-ANGLE_GAIN_CANFD_SUV = (1.00, 1.05)
-
-ANGLE_GAIN_CANFD_BOF_CARS = frozenset({
-  "FORD_F_150_MK14",
-  "FORD_F_150_LIGHTNING_MK1",
-  "FORD_RANGER_MK2",
-})
-ANGLE_GAIN_EXPEDITION_CARS = frozenset({
-  "FORD_EXPEDITION_MK4",
-})
-ANGLE_GAIN_CANFD_SUV_CARS = frozenset({
-  "FORD_MUSTANG_MACH_E_MK1",
-  "FORD_ESCAPE_MK4_5",
-})
+  second safety param it sends the panda (current_safety_param_sp, USB 0xdf) at car init. The controller
+  reads the same bits (layer/lateral.py), so the two layers run the same check for the whole drive: a setting changed
+  while driving takes effect at the next start. Call it after the firmware query (CP.carFw).
+    - "Disable BP Lateral Control": 0, comma's stock controller and check;
+    - "Database Tuning" on and a row for the steering module: bit 6 and the row's bound (bits 7-11);
+    - otherwise (the setting off, or no row: no answer, software not in the table, a row kept on the fallback):
+      BluePilot's own lateral, bit 5 and its pinion source (classic/values.py)."""
+  # classic's own bit builder (imported here to avoid a circular import)
+  from ..classic.values import classic_safety_param  # classic/ imports this module
+  if CP.brand != 'ford' or startup_value(params_dict, "disable_BP_lat_UI"):  # not a Ford, or BP lateral disabled...
+    return 0  # ...0: comma's stock controller and check
+  if firmware_row_matched(CP, params_dict):  # Database Tuning on and the module has a row...
+    plan = match_car(CP).plan  # ...take its row...
+    # ...bit 6 plus the row's bound number in bits 7-11
+    return FordSafetyFlagsSP.BP_FIRMWARE | ((plan.panda_bound & FordSafetyFlagsSP.BOUND_MAX) << FordSafetyFlagsSP.BP_BOUND_SHIFT)
+  return classic_safety_param(CP, params_dict)  # otherwise: classic (bit 5 + pinion bits)
