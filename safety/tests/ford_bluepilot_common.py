@@ -219,12 +219,17 @@ INIT_HOLD_US = int(limits.INIT_HOLD * 1e6)
 
 
 def init_hold_over(test) -> None:
-  """The safety mode set at panda time 0, its hold waited out: one inactive frame at once (the hold runs from it) and
-  one at the hold's end (which ends it). A test whose own clock then reads earlier sees a long pause, which moves
-  nothing: everything starts at zero."""
+  """The safety mode set at panda time 0, its hold waited out: one inactive frame at once (the hold runs from it), the
+  six speed samples it also waits for counted in, and one inactive frame at the hold's end (which ends it). A test whose
+  own clock then reads earlier sees a long pause, which moves nothing: everything starts at zero."""
   for at_us in (0, INIT_HOLD_US):
     test.safety.set_timer(at_us)
     test._tx(test._lat_ctl_msg(False, 0, 0, 0, 0, increment_timer=False))
+    if at_us == 0:
+      # the count, not speed frames: a frame would mark its RX check seen and move its counter, which upstream's RX
+      # tests assert against; each test sets its own speeds (TestFordBluePilotInitHold counts real frames)
+      for copy in (libsafety_py.libsafety.safety_a, libsafety_py.libsafety.safety_b):
+        copy.state.bp.path_check.speed_samples = 6
   # the harness's steering frames set the timer from a counter its classes share across tests: from here, after the
   # hold (left to run on, it passes the 32-bit timer's end once enough tests have steered)
   type(test).lat_ctl_frame = INIT_HOLD_US // int(1e6 / test.LATERAL_FREQUENCY) + 1

@@ -30,8 +30,9 @@ typedef struct {
   int path_angle_sent;
   uint32_t ts;                   // when the ranges were last moved, us
   uint32_t init_ts;              // when the first inactive frame since the safety mode was set went out, us
+  uint32_t speed_samples;        // speed samples the host took since the mode was set, counted up to its six (ford.h ford_bp_rx_hook)
   bool inactive_sent;            // an inactive frame went out since the mode was set: the module has dropped its copies
-  bool started;                  // the hold after that frame is over
+  bool started;                  // the hold after that frame is over, and the six speed samples are in
 } FordBpLateralState;
 
 typedef struct {

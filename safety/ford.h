@@ -125,3 +125,15 @@ static inline bool ford_bp_init(uint16_t param_sp) {
   // set up classic's check (bits 0-5), or turn it off if firmware control runs
   return ford_bpc_init(BP_HOST_STATE.firmware ? 0U : (param_sp & FORD_PARAM_SP_BPC_BITS));
 }
+
+// BluePilot: count the speed samples the host takes (0x415 on the main bus, its ford_rx_hook's UPDATE_VEHICLE_SPEED) since
+// the safety mode was set, up to the six it keeps: the check reads its speed at their lowest, which is zero until all
+// six are in, so lateral.h's start-up hold waits for them. Reset at init (path_check); runs whichever check is on.
+// ===== every received message: one more speed sample? =====
+static inline void ford_bp_rx_hook(const CANPacket_t *msg) {
+  // addr and bus compared directly, as the host's speed update matches them (not every host has msg_matches)
+  const bool speed_sample = (msg->addr == FORD_BrakeSysFeatures) && (msg->bus == FORD_MAIN_BUS);  // a speed sample
+  if (speed_sample && (BP_HOST_STATE.path_check.speed_samples < (uint32_t)MAX_SAMPLE_VALS)) {  // one more, under six:
+    BP_HOST_STATE.path_check.speed_samples += 1U;  // count it
+  }
+}

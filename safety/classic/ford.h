@@ -317,7 +317,8 @@ static inline void ford_bpc_lka_tx(const CANPacket_t *msg) {
 // against the comma IMU (corr +0.99 on real routes); the Python control layer measures from the
 // same source when this is enabled (carcontroller_ext.InputTracker.get_current_curvature), so the layers always
 // agree. ford_rx_hook skips its yaw block while this source is on.
-// every received message: if the pinion source is on, compute measured curvature from the pinion angle
+// every received message: if the pinion source is on, compute measured curvature from the pinion angle (and firmware
+// control's count of the speed samples: this is the library's one RX hook)
 static inline void ford_bpc_rx_hook(const CANPacket_t *msg) {
   // BluePilot: per-platform geometry (static inside the one function that reads it, MISRA 8.9) for pinion-angle -> curvature conversion (the optional
   // angle_meas source), selected by the 4-bit geometry index in current_safety_param_sp
@@ -344,6 +345,8 @@ static inline void ford_bpc_rx_hook(const CANPacket_t *msg) {
     {.slip_factor = -0.00056209187f, .steer_ratio = 17.0f, .wheelbase = 2.984f},    // 11: FORD_MUSTANG_MACH_E_MK1
     {.slip_factor = -0.00051293030f, .steer_ratio = 17.0f, .wheelbase = 3.270f},    // 12: FORD_RANGER_MK2
   };
+
+  ford_bp_rx_hook(msg);  // firmware control's count of the speed samples (ford.h), whichever check runs
 
   // addr and bus compared directly, not with upstream's msg_matches, which not every host has
   // the steering pinion message on the main bus, pinion source on:

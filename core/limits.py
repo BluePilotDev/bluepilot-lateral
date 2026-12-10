@@ -82,8 +82,9 @@ MAX_LATERAL_JERK = 3.0 + (ACCELERATION_DUE_TO_GRAVITY * AVERAGE_ROAD_ROLL)      
 # 28 + 120 ms, rounded up to 150 ms (the 2 ms a choice). Not confirmed: how long the older-library programs (P1MC,
 # M1MC / L1MC, NZ6C, LX6C) take to act on a frame they receive; one that held a frame longer would steer for its last
 # frame longer. Before, the hold was 2 s, a choice.
-# The gate is time since the first admitted inactive frame: neither the received speed samples nor the module's
-# readiness is an input to it, so the hold ends the same way on every module
+# The gate is that time since the first admitted inactive frame and six speed samples received since the mode was set
+# (safety/ford.h ford_bp_rx_hook counts them), so a late speed message can't leave the cap read at zero speed; the
+# module's readiness is not an input to it, so the hold ends the same way on every module
 INIT_HOLD = 0.15  # seconds the panda holds off steering after its safety mode is set
 # comma's lateral acceleration cap: highway curves are rolled in the direction of the turn
 # = 3.0 + 9.81 x 0.06

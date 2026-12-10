@@ -138,6 +138,23 @@ class Sim:
       self.counters[name] += 1
     return msgs
 
+  def _hold_speeds(self, v_ego: float):
+    """The brake module's speed during the panda's hold before the drive (0x415, every 20 ms there), at the drive's
+    first speed, to the panda and the car interface: the six speed samples the hold waits for as well, and the car's
+    speed the car state already reads when the drive starts."""
+    frames = []
+    for _ in range(6):
+      addr, dat, bus = self.packer.make_can_msg("BrakeSysFeatures", 0, {"Veh_V_ActlBrk": v_ego * 3.6, "VehVActlBrk_D_Qf": 3,
+                                                                       "VehVActlBrk_No_Cnt": self.counters["BrakeSysFeatures"] % 16})
+      self.counters["BrakeSysFeatures"] += 1
+      self.safety.safety_rx_hook(libsafety_py.make_CANPacket(addr, bus, dat))
+      frames.append(CanData(addr, dat, bus))
+    carlog.addFilter(_not_the_missing_messages_line)
+    try:
+      self.CI.update([(self.t, frames)])
+    finally:
+      carlog.removeFilter(_not_the_missing_messages_line)
+
   def run(self, v_ego: float, curvature: float, request: float, lat_active: bool = True, pscm_state: int | None = None,
           capability: int = 1, report_panda: bool = True, deliver: bool = True, enabled: bool = False,
           yaw_rate_077: float | None = None) -> list[Frame]:
@@ -151,6 +168,8 @@ class Sim:
     yaw rate (no learned offset). Returns the steering frames the panda saw in the step."""
     if pscm_state is None:
       pscm_state = 2 if self.asked else 1
+    if self.step == 0:
+      self._hold_speeds(v_ego)
     self.t += 10_000_000
     # the panda's clock: 32 bits of microseconds, round every 71.6 minutes. Unmasked, a simulation longer than that stopped
     # with an overflow, as a whole drive's replay did (test_refused_messages TestSimClock pins it)

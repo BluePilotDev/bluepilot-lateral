@@ -1569,6 +1569,25 @@ class TestFordBluePilotInitHold(unittest.TestCase):
         self.assertFalse(self._frame(1_000_000 + 149_999, 1))
         self.assertTrue(self._frame(1_000_000 + 150_000, 1))
 
+  def test_the_hold_waits_for_six_speed_samples(self):
+    # the cap and the jerk step are read at the lowest of the last six speed samples, which are zero until six have come
+    # in: with five at 30 m/s the check would read 1 m/s, where a full-signal first frame passes. The hold's time alone
+    # is not enough: it ends only once the sixth sample is in as well
+    for param_sp in (FordSafetyFlagsSP.BP_FIRMWARE, curve_param(1)):
+      with self.subTest(param_sp=param_sp):
+        self._init(param_sp)
+        self.h.safety.set_curvature_meas(-limits.CURVATURE_MAX_CAN, limits.CURVATURE_MAX_CAN)
+        self.assertTrue(self._inactive(0))
+        for _ in range(5):
+          self.h._rx(self.h._speed_msg(30.))
+          self.h._rx(self.h._speed_msg_2(30.))
+        self.assertEqual(0, self.h.safety.get_vehicle_speed_min())
+        self.assertFalse(self._frame(INIT_HOLD_US, 1), "five speed samples")
+        self.assertFalse(self._frame(INIT_HOLD_US + 2_000_000, 1), "five speed samples, long after the hold's time")
+        self.h._rx(self.h._speed_msg(30.))
+        self.h._rx(self.h._speed_msg_2(30.))
+        self.assertTrue(self._frame(INIT_HOLD_US + 2_050_000, 1), "six speed samples")
+
   def test_the_hold_ends_after_its_time(self):
     for start in (0, 2 ** 32 - 1_000_000):
       with self.subTest(start=start):

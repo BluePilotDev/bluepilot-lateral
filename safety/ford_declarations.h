@@ -19,3 +19,5 @@
 static inline bool ford_bp_lmc_tx(bool canfd, unsigned int raw_curvature, unsigned int raw_curvature_rate,
                                   unsigned int raw_path_offset, unsigned int raw_path_angle, bool steer_control_enabled);
 static inline bool ford_bp_init(uint16_t param_sp);
+// Called from classic/ford.h's RX hook (ford_bpc_rx_hook), the one the host calls: counts the speed samples.
+static inline void ford_bp_rx_hook(const CANPacket_t *msg);

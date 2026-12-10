@@ -174,9 +174,10 @@ static inline bool ford_bp_path_cmd_checks(int desired_curvature, int desired_pa
   // module drop its copies to zero (within 24 ms on eight modules and 28 ms on the 2021-22 Mach-E, confirmed, from when
   // the module takes the frame; the 2024-26 F-150's largest case estimated, not confirmed; the time from the bus until
   // the module takes the frame not confirmed), so the ranges need no module's own frame time-out; and the speed samples the cap is read at are zero until six
-  // have come in (120 ms at 0x415's ordinary 20 ms). 28 + 120 ms, rounded up (core/limits.py INIT_HOLD). The gate is time
-  // since the first admitted inactive frame: neither the received speed samples nor the module's readiness is an input
-  // to it; 2 s before
+  // have come in (120 ms at 0x415's ordinary 20 ms). 28 + 120 ms, rounded up (core/limits.py INIT_HOLD). The gate is that
+  // time since the first admitted inactive frame and six speed samples received since the mode was set (ford.h
+  // ford_bp_rx_hook), so a late or missing speed message can't leave the cap read at zero speed; the module's readiness
+  // is not an input to it; 2 s before
   static const uint32_t BP_INIT_HOLD_US = 150000U;  // 0.15 s hold after start-up
 
   const BP_HOST_CURVATURE_LIMITS *base = &limits->base;  // comma's base limits
@@ -196,7 +197,8 @@ static inline bool ford_bp_path_cmd_checks(int desired_curvature, int desired_pa
   const float elapsed = (float)safety_get_ts_elapsed(ts, state->ts) / 1e6;  // seconds since last frame
   state->ts = ts;  // remember now
   if (!state->started && state->inactive_sent) {  // not started yet but the first inactive frame has gone out...
-    state->started = safety_get_ts_elapsed(ts, state->init_ts) >= BP_INIT_HOLD_US;  // ...started once 0.15 s have passed since it
+    // ...started once 0.15 s have passed since it and six speed samples are in
+    state->started = (safety_get_ts_elapsed(ts, state->init_ts) >= BP_INIT_HOLD_US) && (state->speed_samples >= (uint32_t)MAX_SAMPLE_VALS);
   }
   violation |= steer_control_enabled && !state->started;  // a steering frame before the hold is over is refused
   if (curve != NULL) {  // path-angle modules:
