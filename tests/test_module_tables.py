@@ -116,3 +116,49 @@ class TestModuleTables(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestTableInvariants(unittest.TestCase):
+  """What every generated table must hold, whatever a regeneration brings: no lateral acceleration limit above comma's
+  cap, no part number a prefix of another in one lookup, and the panda's tables as many as the controller's."""
+
+  def test_no_lateral_acceleration_limit_above_commas_cap(self):
+    import re
+    from pathlib import Path
+    from ..core import limits
+    for limit in LIMITS:
+      self.assertLessEqual(max(limit.lat_accel), limits.MAX_LATERAL_ACCEL, limit.sources)
+    header = (Path(__file__).resolve().parents[1] / "safety" / "ford_limit_tables.h").read_text()
+    values = [float(x) for row in re.findall(r"\.lat_accel = \{([^}]*)\}", header) for x in row.split(",")]
+    self.assertTrue(values)
+    self.assertLessEqual(max(values), round(limits.MAX_LATERAL_ACCEL, 4))  # comma's cap as the header writes it
+
+  def test_no_part_number_is_a_prefix_of_another_in_one_lookup(self):
+    """A read part number is matched whole (strategy.part_number), but a key that is the start of another key in the
+    same lookup would still name two modules by one answer cut short."""
+    pairs = [pair for row in strategy.STRATEGY_TABLE for pair in row.modules]
+    lookups = {
+      "strategy": {s for s, _ in pairs} | set(strategy.SUPERSEDED),  # match_strategy reads both by the strategy
+      "data file": {d for _, d in pairs if d != strategy.ANY_DATA_FILE},
+      "status on 0x417": set(module_tables.LIMIT_STATUS_ON_0X417),
+    }
+    for name, keys in lookups.items():
+      with self.subTest(lookup=name):
+        self.assertTrue(keys)
+        self.assertEqual([(a, b) for a in keys for b in keys if a != b and b.startswith(a)], [])
+
+  def test_the_pandas_tables_are_as_many_as_the_controllers(self):
+    import re
+    from pathlib import Path
+    safety = Path(__file__).resolve().parents[1] / "safety"
+    for header, count, init, python in (("ford_bounds.h", "FORD_BP_BOUND_COUNT", "FORD_BP_BOUNDS_INIT", module_tables.PANDA_BOUNDS),
+                                        ("ford_gain_curves.h", "FORD_BP_GAIN_CURVE_COUNT", "FORD_BP_GAIN_CURVES_INIT", module_tables.PANDA_CURVES),
+                                        ("ford_limit_tables.h", "FORD_BP_LIMIT_TABLE_COUNT", "FORD_BP_LIMIT_TABLES_INIT", module_tables.PANDA_LIMITS)):
+      with self.subTest(header=header):
+        text = (safety / header).read_text()
+        defined = re.search(rf"#define {count} ([0-9]+)U", text)
+        assert defined is not None
+        entries = text[text.index(f"#define {init}"):]
+        entries = entries[:entries.index("\n}") + 2]
+        self.assertEqual(int(defined[1]), len(python))
+        self.assertEqual(len(re.findall(r"^\s*\{", entries, re.M)), len(python))  # one entry a line, each opening with {
