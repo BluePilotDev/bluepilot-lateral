@@ -1,7 +1,9 @@
+import re
 import unittest
 
 from ..params import manifest
 from ..params.manifest import SETTINGS, startup_value
+from ..classic.values import FORD_PINION_FITTED_GEOMETRY
 
 PARAMS_KEYS_H = [
   '{"disable_BP_lat_UI", {PERSISTENT | BACKUP, BOOL, "0"}},',
@@ -94,6 +96,19 @@ class TestSettingsManifest(unittest.TestCase):
 
   def test_params_keys_lines(self):
     self.assertEqual(manifest.params_keys_lines(), PARAMS_KEYS_H)
+
+  def test_pinion_angle_mode_advice_names_the_fitted_platforms(self):
+    """Angle mode keeps its command inside the panda's pinion band only on a platform with a fitted row
+    (classic/controller.py InputTracker.panda_geometry is None on every other), so the pinion setting gives that advice
+    for those platforms alone. A new fitted row fails this until its platform is named here and in the text."""
+    names = {"FORD_EXPEDITION_MK4": "Expedition"}
+    self.assertEqual(set(FORD_PINION_FITTED_GEOMETRY), set(names))
+    description = next(s.description for s in SETTINGS if s.key == "FordPrefSteerAngleCurvature")
+    advice = [sentence for sentence in re.split(r"(?<=\.) ", description) if "angle mode" in sentence]
+    self.assertTrue(advice)
+    for sentence in advice:
+      with self.subTest(sentence=sentence):
+        self.assertTrue(any(sentence.startswith(f"On the {name},") for name in names.values()))
 
 
 if __name__ == "__main__":

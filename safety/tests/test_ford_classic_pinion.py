@@ -20,7 +20,7 @@ from ....car.vehicle_model import VehicleModel, calc_slip_factor
 from ...core.values_ext import FordSafetyFlagsSP
 from ...classic.values import (
   FORD_HOST_ONLY_PLATFORMS, FORD_NO_PINION_PLATFORMS, FORD_PINION_GEOMETRY_INDEX, FORD_PINION_GEOMETRY_SHIFT,
-  FORD_PINION_WHEELBASE,
+  FORD_PINION_WHEELBASE, FORD_PINION_FITTED_GEOMETRY,
 )
 from ...classic.controller import pinion_vehicle_model, scale_tire_stiffness_per_mass
 from ....car.ford.interface import CarInterface
@@ -170,6 +170,11 @@ class FordF150PinionGeometry:  # GEOMETRY_INDEX only; BPPinionMixin.__init_subcl
   GEOMETRY_INDEX = 8
 
 
+class FordExpeditionPinionGeometry:  # GEOMETRY_INDEX only; BPPinionMixin.__init_subclass__ fills in the rest
+  """FORD_EXPEDITION_MK4, the fitted row (FORD_PINION_FITTED_GEOMETRY)."""
+  GEOMETRY_INDEX = 4
+
+
 class TestFordBPPinionLongitudinalSafety(FordExplorerPinionGeometry, BPPinionMixin, matrix.TestFordBPLongitudinalSafety):
   pass
 
@@ -196,13 +201,38 @@ class TestFordBPPinionF150Safety(FordF150PinionGeometry, BPPinionMixin, matrix.T
   pass
 
 
+class TestFordBPPinionExpeditionSafety(FordExpeditionPinionGeometry, BPPinionMixin, matrix.TestFordBPCANFDStockSafety):
+  """The fitted Expedition row through the compiled firmware, on the configuration the truck runs (CAN FD, stock
+  longitudinal). The mixin's own measurement test derives its expectation from the same parsed row; this one pins
+  the compiled conversion to numbers worked out by hand from the fitted values."""
+
+  def test_expedition_measurement_by_hand(self):
+    # curvature = pinion angle [rad] / (21.12 * 3.112 * (1 + 0.000684 * v^2)), in CAN units of 2e-5 1/m
+    for angle_deg, speed, expect_can in ((60.0, 13.0, 714), (20.0, 20.0, 209), (5.0, 30.0, 41), (-60.0, 13.0, -714)):
+      with self.subTest(angle_deg=angle_deg, speed=speed):
+        for _ in range(14):  # as _reset_curvature_measurement: enough frames for the rx counter to sync and fill the samples
+          self._rx(self._speed_msg(speed))
+          self._rx(self._speed_msg_2(speed))
+          values = {"StePinComp_An_Est": angle_deg, "StePinCompAnEst_D_Qf": 3, "StePinAn_No_Cnt": self.cnt_pinion % 16}
+          self.__class__.cnt_pinion += 1
+          self._rx(self.packer.make_can_msg_safety("SteeringPinion_Data", 0, values))
+        self.assertAlmostEqual(self.safety.get_curvature_meas_min(), expect_can, delta=1)
+        self.assertAlmostEqual(self.safety.get_curvature_meas_max(), expect_can, delta=1)
+
+
 class TestFordBPPinionGeometryTable(unittest.TestCase):
   """The C geometry table must match CarSpecs + calc_slip_factor(VehicleModel(CP)) for every
   platform in FORD_PINION_GEOMETRY_INDEX, so it cannot rot as platforms change. Where BluePilot
   deliberately uses another wheelbase (FORD_PINION_WHEELBASE), the row uses that one, and so does
-  the Python pinion path."""
+  the Python pinion path. A row fitted to drive data (FORD_PINION_FITTED_GEOMETRY) holds the fitted values instead,
+  and on that platform the Python pinion path measures with the same row (plus its angle offset and roll); it keeps
+  CarSpecs and the learned parameters only on the platforms without one."""
 
   def _assert_row_matches_carspecs(self, car, idx):
+    if car in FORD_PINION_FITTED_GEOMETRY:
+      for got, want in zip(GEOMETRY[idx], FORD_PINION_FITTED_GEOMETRY[car], strict=True):
+        self.assertAlmostEqual(got, want, delta=abs(want) * 1e-6, msg=str(car))
+      return
     specs = car.config.specs
     wheelbase = FORD_PINION_WHEELBASE.get(car, specs.wheelbase)
     center_to_front = wheelbase * specs.centerToFrontRatio
@@ -253,6 +283,24 @@ class TestFordBPPinionGeometryTable(unittest.TestCase):
       CP = CarInterface.get_non_essential_params(car)
       with self.subTest(car=car):
         self.assertAlmostEqual(pinion_vehicle_model(CP).l, CP.wheelbase, places=6)
+
+  def test_fitted_rows(self):
+    """A fitted row belongs to a platform that has a row, is not also given a pinion wheelbase (the two would
+    disagree about which wheelbase the row holds), and stays physically plausible: understeering, and a steer ratio
+    x wheelbase within 15% of CarSpecs', so a typo cannot move the panda's measurement far."""
+    for car, (slip, steer_ratio, wheelbase) in FORD_PINION_FITTED_GEOMETRY.items():
+      with self.subTest(car=car):
+        self.assertTrue(car in FORD_PINION_GEOMETRY_INDEX)
+        self.assertFalse(car in FORD_PINION_WHEELBASE)
+        self.assertLess(slip, 0)
+        self.assertGreater(slip, -0.002)
+        if car in set(CAR):
+          specs = CAR(car).config.specs
+          self.assertAlmostEqual(steer_ratio * wheelbase, specs.steerRatio * specs.wheelbase, delta=0.15 * specs.steerRatio * specs.wheelbase)
+
+  def test_expedition_row_is_the_fitted_one(self):
+    self.assertEqual(FORD_PINION_FITTED_GEOMETRY["FORD_EXPEDITION_MK4"], (-0.000684, 21.12, 3.112))
+    self.assertEqual(GEOMETRY[FORD_PINION_GEOMETRY_INDEX["FORD_EXPEDITION_MK4"]], (-0.000684, 21.12, 3.112))
 
   def test_invalid_index_row_is_inert(self):
     self.assertEqual(GEOMETRY[0], (0.0, 1.0, 1.0))
