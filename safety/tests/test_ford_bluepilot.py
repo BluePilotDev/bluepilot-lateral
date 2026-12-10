@@ -1754,6 +1754,15 @@ class TestFordBluePilotInitHold(unittest.TestCase):
         self.h._rx(self.h._speed_msg_2(30.))
         self.assertTrue(self._frame(INIT_HOLD_US + 2_050_000, 1), "six speed samples")
 
+  def test_the_speed_sample_count_stops_at_six(self):
+    # the count only has to tell "six are in": it stops there, in both state copies, however many more come in
+    self._init(curve_param(1))
+    for _ in range(8):
+      self.h._rx(self.h._speed_msg(30.))
+      self.h._rx(self.h._speed_msg_2(30.))
+    for copy in (libsafety_py.libsafety.safety_a, libsafety_py.libsafety.safety_b):
+      self.assertEqual(6, copy.state.bp.path_check.speed_samples)
+
   def test_the_hold_ends_after_its_time(self):
     for start in (0, 2 ** 32 - 1_000_000):
       with self.subTest(start=start):
