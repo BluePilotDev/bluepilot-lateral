@@ -1117,6 +1117,172 @@ class TestFordBluePilotModuleInRanges(BoundCap, unittest.TestCase):
     return most, outside, accepted_n, cap, rates[0], rates[1], g
 
 
+class TestFordBluePilotRangeRules(BoundCap, unittest.TestCase):
+  """The rules on where the module's copies can be, each to the wire step, where frames with every speed sample equal
+  and the copies settled leave them room: the gain read at the lowest speed sample, the path angle range coming down at
+  the module's own rate, a refused frame leaving the ranges alone, the cap's half step for rounding, the copies' "or
+  what they could already steer for", and zero kept inside each range (the module may drop a copy to zero)."""
+
+  CURVE = 1  # the 2021-23 F-150's gain curve
+
+  def setUp(self):
+    self.h = message_harness()
+    self._cap_curve = self.CURVE
+    self.t = 1000.  # ms, the panda's clock for this test's frames
+
+  def tearDown(self):
+    host.set_safety_param(self.h.safety, 0)
+
+  def _init(self, speeds: tuple[float, ...] = (12.,) * 6):
+    h = self.h
+    param_sp = curve_param(self.CURVE)
+    host.set_safety_param(h.safety, param_sp)
+    h.safety.set_timer(0)
+    h.safety.set_safety_hooks(CarParams.SafetyModel.ford, host.ford_param(FordSafetyFlags.CANFD, param_sp))
+    h.safety.init_tests()
+    init_hold_over(h)
+    h.safety.set_controls_allowed(True)
+    h.safety.set_curvature_meas(-limits.CURVATURE_MAX_CAN, limits.CURVATURE_MAX_CAN)
+    return self._speeds(speeds)
+
+  def _speeds(self, speeds: tuple[float, ...]):
+    """These speed samples, oldest first; the check's speed, gain (steps per step), cap and its half step, jerk step."""
+    for v in speeds:
+      self.h._rx(self.h._speed_msg(v))
+      self.h._rx(self.h._speed_msg_2(v))
+    v_min = float(self.h.safety.get_vehicle_speed_min())
+    cap = accel_cap_can(self.lat_accel(v_min), v_min)
+    return float(gain_can(v_min, self.CURVE)), cap, float(np.float32(cap) + np.float32(0.5)), jerk_step_can(v_min)
+
+  def _frame(self, c: int, p: int, enabled: bool = True, after_ms: float = 50.) -> bool:
+    self.t += after_ms
+    self.h.safety.set_timer(int(round(self.t * 1000)))
+    return self.h._tx(self.h._lat_ctl_msg(enabled, 0, p / PATH_ANGLE_TO_CAN, c / CURVATURE_TO_CAN, 0, increment_timer=False))
+
+  def _settle(self, c: int, p: int, step: int, g: float):
+    """From inactive frames 15 s apart (the module's copies at zero) to (c, p) through accepted frames 50 ms apart, each
+    moving what the module steers for by under a jerk step, then held 15 s: the copies at the frame."""
+    self.assertTrue(self._frame(0, 0, False))
+    self.assertTrue(self._frame(0, 0, False, after_ms=15_000.))
+    cc = pp = 0
+    step_p = max(int((step - 1) / (2 * g)), 1)
+    while (cc, pp) != (c, p):
+      pp += int(np.clip(p - pp, -step_p, step_p))
+      cc += int(np.clip(c - cc, -(step - 1) // 2, (step - 1) // 2))
+      self.assertTrue(self._frame(cc, pp), (cc, pp))
+    self.assertTrue(self._frame(c, p, after_ms=15_000.))
+
+  def test_the_gain_is_read_at_the_lowest_speed_sample(self):
+    # five samples at 25 m/s and one at 12: the gain falls with speed, so the check reads it at 12 (larger) and takes
+    # the most path angle that gain allows inside the cap; at 25 m/s's gain one step more would pass
+    g, cap, cap_half, step = self._init((25., 25., 25., 25., 25., 12.))
+    self.assertEqual((self.h.safety.get_vehicle_speed_min(), self.h.safety.get_vehicle_speed_max()), (12., 25.))
+    most = max(p for p in range(limits.PATH_ANGLE_MAX_CAN + 1) if np.float32(g * np.float32(p)) <= cap_half)
+    self.assertLess(float(gain_can(25., self.CURVE)) * (most + 1), cap)
+    for sign in (1, -1):
+      with self.subTest(sign=sign):
+        self._settle(0, sign * most, step, g)
+        self.assertFalse(self._frame(0, sign * (most + 1)))
+
+  def test_the_path_angle_range_comes_down_at_the_modules_rate(self):
+    # the module moves its path angle copy at 0.1 rad/s, 10 steps a 50 ms frame, toward the last frame it got: a sender
+    # walks the curvature signal up while it takes path angle down twice as fast, what the wire implies kept level near
+    # the cap. The module may still hold the path angle 10 steps a frame back from where it was before the walk, beside
+    # the new curvature, so what it can steer for rises each frame; the first frame that takes it past the cap is
+    # refused, and every one before it passes
+    g, cap, cap_half, step = self._init()
+    rate = limits.GAIN_CURVES[self.CURVE].path_angle_rate * PATH_ANGLE_TO_CAN * 0.05
+    self.assertEqual(rate, 10.)
+    for sign in (1, -1):
+      with self.subTest(sign=sign):
+        p0 = int((cap - 60) / g)
+        self._settle(0, sign * p0, step, g)
+        refused_at = None
+        for k in range(1, 30):
+          c, p = round(k * 2 * rate * g), p0 - k * 2 * int(rate)
+          most = np.float32(c) + np.float32(g * np.float32(p0 - (k - 1) * rate))  # beside the path angle the copy can still hold
+          accepted = self._frame(sign * c, sign * p)
+          self.assertEqual(accepted, bool(most <= cap_half), (k, float(most)))
+          if not accepted:
+            refused_at = k
+            break
+        self.assertIsNotNone(refused_at)
+
+  def test_a_refused_frame_leaves_the_ranges_where_they_were(self):
+    # the module never gets a frame the panda refuses, so its copies stay where the frames it got put them: after a
+    # refused frame with a large path angle, what the copies can steer for is still the curvature they hold plus the
+    # new frame's path angle, and a frame that takes that past the cap is refused (not let through as no more than
+    # the refused frame "could" steer for)
+    g, cap, cap_half, step = self._init()
+    for sign in (1, -1):
+      with self.subTest(sign=sign):
+        c = cap - 40
+        self._settle(sign * c, 0, step, g)
+        self.assertFalse(self._frame(0, sign * 100))  # what the wire implies falls by far more than a jerk step
+        p = next(p for p in range(1, 100) if np.float32(c) + np.float32(g * np.float32(p)) > cap_half)
+        self.assertLess(g * p, step)
+        self.assertFalse(self._frame(0, sign * p))
+        self.assertTrue(self._frame(0, sign * (p - 1)))  # one step less: inside the cap
+
+  def test_the_cap_has_half_a_step_for_rounding(self):
+    # the copies hold a curvature; the frame takes some of it into path angle, what the wire implies kept level: the
+    # copies can then steer for the old curvature beside the new path angle. Half a step past the cap is the most the
+    # implied curvature's rounding allows them; a frame that takes them about a step past it is refused
+    g, cap, cap_half, step = self._init()
+    p = min(range(10, 40), key=lambda p: abs((math.floor(cap + 1.5 - g * p) + g * p) - (cap + 1.)))
+    c = math.floor(cap + 1.5 - g * p)
+    most = c + g * p
+    self.assertTrue(cap + 0.7 < most < cap + 1.3, most)
+    for sign in (1, -1):
+      with self.subTest(sign=sign):
+        self._settle(sign * c, 0, step, g)
+        self.assertFalse(self._frame(sign * (c - round(g * p)), sign * p))
+        self._settle(sign * c, 0, step, g)
+        self.assertTrue(self._frame(sign * (c - round(g * p)), sign * (p - 1)))
+
+  def test_no_more_than_the_cap_or_what_the_copies_already_could(self):
+    # at 50 m/s a path angle step adds under a curvature step (gain 0.8): the copies settle just under the cap, and a
+    # frame that takes a curvature step into a path angle step adds under a step to what they can steer for, past the
+    # cap: refused, however little it adds
+    g, cap, cap_half, step = self._init((50.,) * 6)
+    self.assertLess(g, 1.)
+    p = min(range(5, 25), key=lambda p: abs(round(cap_half - 0.4 - g * p) + g * p - (cap_half - 0.4)))
+    c = round(cap_half - 0.4 - g * p)
+    self.assertTrue(cap_half - 0.5 < c + g * p < cap_half - 0.3, c + g * p)
+    for sign in (1, -1):
+      with self.subTest(sign=sign):
+        self._settle(sign * c, sign * p, step, g)
+        self.assertFalse(self._frame(sign * (c - 1), sign * (p + 1)))
+        self._settle(sign * c, sign * p, step, g)
+        self.assertTrue(self._frame(sign * (c - 1), sign * p))
+
+  def test_zero_stays_inside_the_curvature_range(self):
+    # the module may drop its curvature copy to zero at any time (a restart), so a curvature held the other way never
+    # counts against a path angle: with -300 held, path angle alone is held to the cap
+    g, cap, cap_half, step = self._init()
+    for sign in (1, -1):
+      with self.subTest(sign=sign):
+        self._settle(-sign * 300, 0, step, g)
+        most = max(p for p in range(limits.PATH_ANGLE_MAX_CAN + 1) if np.float32(g * np.float32(p)) <= cap_half)
+        self.assertLess(-300 + g * (most + 1), cap)  # what the wire implies stays well inside the cap
+        self._settle(-sign * 300, sign * most, step, g)
+        self.assertFalse(self._frame(-sign * 300, sign * (most + 1)))
+
+  def test_zero_stays_inside_the_path_angle_range(self):
+    # the module may drop its path angle copy to zero at any time, so a path angle held the other way never counts
+    # against a curvature: the copies hold a curvature past a cap that fell (the car sped up) beside a path angle of one
+    # step the other way, and a frame that brings the path angle to zero raises nothing they can steer for (zero was in
+    # its range already): it passes
+    self._init()
+    for sign in (1, -1):
+      with self.subTest(sign=sign):
+        g, cap, _, step = self._speeds((15.,) * 6)
+        self._settle(sign * (cap - 2), -sign, step, g)
+        _, fallen, fallen_half, _ = self._speeds((15.2,) * 6)  # the cap falls under the curvature the copies hold
+        self.assertLess(fallen_half, cap - 2)
+        self.assertTrue(self._frame(sign * fallen, 0))
+
+
 class TestFordBluePilotBit(unittest.TestCase):
   """The BP_LATERAL startup bit selects which check runs, and the numbers on both sides agree."""
 
