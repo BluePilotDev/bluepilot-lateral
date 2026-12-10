@@ -57,8 +57,7 @@ jobs:
     - uses: actions/checkout@v7
       with:
         repository: ford-op/opendbc
-        # back to bp-opendbc once ford-op/opendbc#87 (bp-opendbc's half of this library layout) merges
-        ref: bump/library-lateral-rework
+        ref: bp-opendbc
         path: bg
         fetch-depth: 0  # the hook patch is a diff against the merge base with master
     - name: Host tree (upstream, hook patch, library)
