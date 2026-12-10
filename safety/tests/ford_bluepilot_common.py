@@ -78,10 +78,8 @@ def reset_measurement_band_off(h, speed: float) -> None:
 
 
 def accel_cap_can(max_lateral_accel: float, speed_min: float) -> int:
-  """lateral.h's cap, wire steps: the lateral acceleration cap with its one-step allowance, never past the curvature
-  signal's end."""
   fudged = max(f32(speed_min) - f32(1.), f32(1.))
-  return min(c_int(float(f32(f32(max_lateral_accel) / (fudged * fudged)) * f32(CURVATURE_TO_CAN)) + 1.), limits.CURVATURE_MAX_CAN)
+  return c_int(float(f32(f32(max_lateral_accel) / (fudged * fudged)) * f32(CURVATURE_TO_CAN)) + 1.)
 
 
 def jerk_step_can(speed_min: float) -> int:
