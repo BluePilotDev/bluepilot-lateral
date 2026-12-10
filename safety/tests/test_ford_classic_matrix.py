@@ -68,10 +68,10 @@ class BPLateralMatrixMixin(_Base):
     pass
 
   # BluePilot's own lateral measures the curvature as bp-dev does, on the restraints module's yaw rate (0x091; or the
-  # pinion), not the brake module's compensated one (0x077) the firmware and stock checks use (modes/ford.h rx hook).
+  # pinion), not the brake module's compensated one (0x077) the firmware check uses (modes/ford.h rx hook).
   # Its controller measures on the same signal (CarState.yawRate), so the two agree; test_classic_measures_on_0x091
   # pins it. These four are about the 0x077 measurement
-  MEASURED_ON_0X077 = "the firmware and stock checks' measurement on 0x077; BluePilot's own lateral measures on 0x091"
+  MEASURED_ON_0X077 = "the firmware check's measurement on 0x077; BluePilot's own lateral measures on 0x091"
 
   @unittest.skip(MEASURED_ON_0X077)
   def test_angle_measurements(self):

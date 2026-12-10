@@ -75,8 +75,9 @@ _EPS_DIDS = {bytes(r.request[-1]) for r in FW_QUERY_CONFIG.requests if structs.C
 FORD_CAR_CODE: dict[str, bool] = {
   # modes/ford.h binds comma's band around the curvature it measures on 0x077 (HOSTS.md, BP_HOST_CURVATURE_BAND_LIMITS)
   "curvature band": re.search(r"^#define BP_HOST_CURVATURE_BAND_LIMITS\b", _FORD_H, re.M) is not None,
-  # modes/ford.h's speed mismatch check also ends lateral-only engagement (MADS) (BP_HOST_SPEED_MISMATCH_CHECK)
-  "speed mismatch exit": re.search(r"^#define BP_HOST_SPEED_MISMATCH_CHECK\(\)\s+ford_speed_mismatch_check\(\)", _FORD_H, re.M) is not None,
+  # the car controller's stock path ("Disable BP Lateral Control") sends its inactive frame under MADS while the panda
+  # withdraws lateral control, as the BluePilot paths do
+  "stock path follows the panda": "pandaLateralAllowed" in _source("car/ford/carcontroller.py"),
   # test_ford's class for the 2020-24 Explorer's programs that send their lane-centering status on 0x417
   "0x417 stock safety tests": "class TestFordCANStatus417StockSafety" in _TEST_FORD,
   # test_ford's compensated yaw rate message (0x077), the band's measurement

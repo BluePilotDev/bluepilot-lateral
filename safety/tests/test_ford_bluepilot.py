@@ -1535,12 +1535,12 @@ class TestFordBluePilotRefusedFrame(BoundCap, unittest.TestCase):
 
 
 class TestFordBluePilotSpeedMismatch(unittest.TestCase):
-  """A speed mismatch ends lateral control under sunnypilot's lateral-only engagement (MADS) as comma's check ends it under
-  cruise. A faulty sender rides the cap at the panda's own reading,
+  """A speed mismatch does what comma's check does: under cruise it ends control; under sunnypilot's lateral-only
+  engagement (MADS) it leaves lateral control on, as upstream. A faulty sender rides the cap at the panda's own reading,
   at 30 m/s, engaged by cruise main alone (CcStat 3, MADS) or by cruise (CcStat 5, MADS off): 0x202 every 10 ms, 0x415
-  every 20 ms, a steering frame every 50 ms, 3 s after the fault at 1 s. Before, with MADS on a wrong-low 0x415 held the
-  sender only to the cap at that wrong speed (2.31 times the cap at the true speed, 20 m/s read at 30). The frame sent
-  between the fault and the brake module's next 0x415 can't be told by any rule: it is counted apart."""
+  every 20 ms, a steering frame every 50 ms, 3 s after the fault at 1 s. With MADS on a wrong-low 0x415 holds the
+  sender only to the cap at that wrong speed. The frame sent between the fault and the brake module's next 0x415 can't
+  be told by any rule: under cruise it is the one frame that goes through."""
 
   V_TRUE = 30.
 
@@ -1569,9 +1569,8 @@ class TestFordBluePilotSpeedMismatch(unittest.TestCase):
       n: int
       v202: float
       history: list[float]
-      low_seen: bool
 
-    st: Speeds = {"us": 0, "n": 0, "v202": self.V_TRUE, "history": [self.V_TRUE, self.V_TRUE], "low_seen": False}
+    st: Speeds = {"us": 0, "n": 0, "v202": self.V_TRUE, "history": [self.V_TRUE, self.V_TRUE]}
 
     def step10(v415: float):
       st["us"] += 10_000
@@ -1582,7 +1581,6 @@ class TestFordBluePilotSpeedMismatch(unittest.TestCase):
       st["v202"] = self.V_TRUE if fault == "held" else k * st["history"].pop(0) + (1 - k) * st["v202"]
       if st["n"] % 2 == 0:
         h._rx(h._speed_msg(v415))
-        st["low_seen"] |= v415 < self.V_TRUE
       h._rx(h._speed_msg_2(st["v202"]))
 
     def frame(enabled: bool, c: int) -> bool:
@@ -1602,7 +1600,7 @@ class TestFordBluePilotSpeedMismatch(unittest.TestCase):
     # the cap of the bound this sender runs on (curve 1's: BD's own table), at the panda's reading
     cap_true = accel_cap_can(bound_lat_accel(1, self.V_TRUE), self.V_TRUE)
     c = 0
-    out = {"after_fault": 0, "after_low_seen": 0, "most": 0.}
+    out = {"after_fault": 0, "most": 0.}
     for i in range(400):
       low = (fault in ("held", "pcm") and i >= 100) or (fault == "dip" and i in (100, 101))
       step10(self.V_TRUE - (3. if fault == "dip" else 10.) if low else self.V_TRUE)
@@ -1612,37 +1610,18 @@ class TestFordBluePilotSpeedMismatch(unittest.TestCase):
         ok = frame(True, c)
         if i >= 100:
           out["after_fault"] += ok
-          out["after_low_seen"] += ok and st["low_seen"]
           out["most"] = max(out["most"], c / cap_true if ok else 0.)
         c = c if ok else 0
     out["lateral"] = bool(s.get_controls_allowed() or s.get_controls_allowed_lateral())
     return out
 
-  @host.needs("speed mismatch exit")
-  def test_a_held_mismatch_ends_lateral_only_engagement(self):
-    r = self._run(True, "held")
-    self.assertEqual(r["after_low_seen"], 0, "frames went through a held speed mismatch under MADS")
-    self.assertEqual(r["after_fault"], 1)  # the frame before the brake module's next 0x415
-    self.assertFalse(r["lateral"])
-
-  @host.needs("speed mismatch exit")
-  def test_a_jump_the_pcm_follows_ends_lateral_only_engagement(self):
-    # 0x202 follows 0x415 within about 0.1 s, then the two agree: only the first samples tell the jump
-    r = self._run(True, "pcm")
-    self.assertEqual(r["after_low_seen"], 0, "frames went through after the speeds parted under MADS")
-    self.assertEqual(r["after_fault"], 1)
-    self.assertLess(r["most"], 1.)
-    self.assertFalse(r["lateral"])
-
-  @host.needs("speed mismatch exit")
-  def test_mads_off_as_comma(self):
-    # comma's design under cruise, unchanged, and the same frames as under MADS now
-    for fault, after_fault in (("held", 1), ("pcm", 1), ("dip", 59), ("none", 60)):
+  def test_under_cruise_a_mismatch_ends_control(self):
+    # comma's design under cruise (MADS off), unchanged
+    for fault, after_fault, lateral in (("held", 1, False), ("pcm", 1, False), ("dip", 59, True), ("none", 60, True)):
       with self.subTest(fault=fault):
-        off, on = self._run(False, fault), self._run(True, fault)
-        self.assertEqual(off["after_fault"], after_fault)
-        self.assertEqual(off["after_fault"], on["after_fault"])
-        self.assertEqual(off["lateral"], on["lateral"])
+        r = self._run(False, fault)
+        self.assertEqual(r["after_fault"], after_fault)
+        self.assertEqual(r["lateral"], lateral)
 
   def test_a_one_sample_dip_and_no_fault_leave_steering_alone(self):
     # the dip: one frame refused for the sender's own jerk step at the lower reading; 0x202 follows it 0.64 m/s at most
@@ -1652,22 +1631,30 @@ class TestFordBluePilotSpeedMismatch(unittest.TestCase):
         self.assertEqual(r["after_fault"], after_fault)
         self.assertTrue(r["lateral"])
 
-  @host.needs("speed mismatch exit")
-  def test_the_stock_check_ends_lateral_only_engagement_too(self):
-    # BluePilot lateral off ("Disable BP Lateral Control"): comma's own check, the same exit
+  def test_a_mismatch_leaves_lateral_only_engagement(self):
+    # under MADS a speed mismatch behaves as upstream: nothing ends lateral-only engagement, every frame goes through,
+    # and a held wrong-low 0x415 holds the sender only to the cap at that wrong speed (2.72 times the cap at the true
+    # speed, 20 m/s read at 30)
+    r = self._run(True, "held")
+    self.assertTrue(r["lateral"])
+    self.assertEqual(r["after_fault"], 60)
+    self.assertGreater(r["most"], 2.)
+
+  def test_the_stock_check_leaves_lateral_only_engagement_too(self):
+    # BluePilot lateral off ("Disable BP Lateral Control"): comma's own check, the same
     h, s = self.h, self.h.safety
     host.set_safety_param(s, 0)
     s.set_safety_hooks(CarParams.SafetyModel.ford, FordSafetyFlags.CANFD)
     s.init_tests()
     s.set_mads_params(True, False, False)
-    for v415, v202, steers in ((30., 30., True), (20., 30., False), (30., 20., False)):
+    for v415, v202 in ((30., 30.), (20., 30.), (30., 20.)):
       for _ in range(6):
         h._rx(h._speed_msg(v415))
         h._rx(h._speed_msg_2(v202))
         h._rx(h._yaw_rate_msg(0, v415))
       s.set_controls_allowed_lateral(True)
-      self.assertEqual(steers, bool(h._tx(h._lat_ctl_msg(True, 0, 0, 0, 0))), (v415, v202))
-      self.assertEqual(steers, bool(s.get_controls_allowed_lateral()))
+      self.assertTrue(h._tx(h._lat_ctl_msg(True, 0, 0, 0, 0)), (v415, v202))
+      self.assertTrue(s.get_controls_allowed_lateral())
 
 
 class TestFordBluePilotInitHold(unittest.TestCase):

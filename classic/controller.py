@@ -5,8 +5,8 @@ runs for a Ford that firmware control doesn't steer ("Database Tuning" off, or n
 Changes from bp-dev, each added with firmware control, none of them needing a module row:
   - the driver's own turn sends the inactive frame in curvature mode too, as angle mode and firmware control do: it
     resets the module's curvature filter (core/human_turn.py), where bp-dev's zeroed active frame did not;
-  - lateral follows the panda: while the panda doesn't allow lateral control (a speed mismatch under MADS), the
-    inactive frame, which it always takes, instead of frames it refuses;
+  - lateral follows the panda: while the panda doesn't allow lateral control (a MADS exit there, such as a
+    lagging safety message), the inactive frame, which it always takes, instead of frames it refuses;
   - the angle-mode bits ride on the host's own Lane_Assist_Data1 (lka_bits), which also gives Ford's own lane keeping
     back while openpilot isn't steering;
   - "Disable BP Lateral Control" is read at car init only (the host then runs comma's stock path for the drive).
@@ -288,8 +288,8 @@ class ClassicLateral:
     # Do not run the stock curvature limits here or overwrite apply_curvature_last before the
     # strategy runs. Panda rate-checks desired_curvature vs the last TX on the bus; that must match
     # the prior frame's lat.apply_curvature only (not an intermediate stock-limited value).
-    # BluePilot: while the panda doesn't allow lateral control (a speed mismatch under MADS, or before its own state has
-    # caught up with an engagement), the strategies run as if lateral were off: they send the inactive frame, which the
+    # BluePilot: while the panda doesn't allow lateral control (a MADS exit such as a lagging safety message, or before
+    # its own state has caught up with an engagement), the strategies run as if lateral were off: they send the inactive frame, which the
     # panda always takes (and the module keeps hearing from us), instead of frames it would refuse, and they ramp back
     # in from zero, as the panda's own last command is. Firmware control's request rule (core/request.py) and the stock
     # path under MADS do the same
