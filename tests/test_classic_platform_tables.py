@@ -3,8 +3,8 @@ from types import SimpleNamespace
 from typing import cast
 
 from ...car.ford.values import CAR
-from ..core.lateral_angle_ext import LateralAngleExt
-from ..core.values_ext import (
+from ..classic.lateral_angle_ext import LateralAngleExt
+from ..classic.values import (
   ANGLE_GAIN_CANFD_BOF_CARS, ANGLE_GAIN_CANFD_SUV_CARS, ANGLE_GAIN_EXPEDITION, ANGLE_GAIN_EXPEDITION_CARS,
   FORD_HOST_ONLY_PLATFORMS, FORD_NO_PINION_PLATFORMS,
   FORD_PINION_GEOMETRY_INDEX, FORD_PINION_WHEELBASE,

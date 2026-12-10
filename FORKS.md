@@ -21,7 +21,7 @@ Either way the library is the same, and the same rules apply to it (below).
 
 1. Pick a release from this repo's releases. Each one says what changed in the lateral control, the CAN messages and the panda safety, and what was validated on a car.
 2. Mount it (submodule or stamped copy, above).
-3. Write the hooks in your opendbc. [HOSTS.md](HOSTS.md) has the contract: the hook sites, the per-frame inputs and settings, the startup safety bits, and the host bindings to define if your safety function names differ from upstream opendbc's. Each release attaches the hook patch for sunnypilot/opendbc as a worked example.
+3. Write the hooks in your opendbc. [HOSTS.md](HOSTS.md) has the contract: the hook sites, the start-up read, the per-frame inputs and settings, the startup settings and their safety bits, and the host bindings to define if your safety function names differ from upstream opendbc's. Each release attaches the hook patch for sunnypilot/opendbc as a worked example.
 4. Write your adapter: the small module that hands the library your fork's types (`hosts/sunnypilot/` is the example to copy). It lives in your fork, outside the library folder.
 5. Run the library's tests in your tree ([HOSTS.md](HOSTS.md), "Running the tests") and drive it before you ship it.
 6. To update, move to a newer release and rerun your tests.

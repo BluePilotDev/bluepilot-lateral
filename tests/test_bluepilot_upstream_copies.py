@@ -19,23 +19,20 @@ HOST = Path(__file__).resolve().parents[2]
 # function) -> hash of its normalized body; the copy is named in the comment
 PINNED = {
   "sunnypilot": {  # sunnypilot/opendbc
-    ("safety/lateral.h", "steer_curvature_cmd_checks"): "b9fa14d2a29e67cf",  # ford_bp_curvature_cmd_checks, bluepilot_lateral/safety/lateral.h
-    ("car/ford/fordcan.py", "create_lka_msg"): "c7e38e4f0215dcf4",           # bluepilot_lateral/can/fordcan_ext.py
+    ("safety/lateral.h", "steer_curvature_cmd_checks"): "b9fa14d2a29e67cf",  # ford_bp_path_cmd_checks, bluepilot_lateral/safety/lateral.h
     ("car/ford/fordcan.py", "create_lat_ctl_msg"): "f00a87f31389cb91",       # bluepilot_lateral/can/fordcan_ext.py
     ("car/ford/fordcan.py", "create_lat_ctl2_msg"): "1653ca5622eccc77",      # bluepilot_lateral/can/fordcan_ext.py
   },
   "iqpilot": {  # IQ.Pilot: Ford on the native-curvature names; its packer leaves the LMC2 checksum to fordcan.py
-    ("safety/lateral.h", "steer_native_curvature_cmd_checks"): "adb2981b8d1b69ac",  # ford_bp_curvature_cmd_checks, bluepilot_lateral/safety/lateral.h
-    ("car/ford/fordcan.py", "create_lka_msg"): "c7e38e4f0215dcf4",                  # bluepilot_lateral/can/fordcan_ext.py
+    ("safety/lateral.h", "steer_native_curvature_cmd_checks"): "adb2981b8d1b69ac",  # ford_bp_path_cmd_checks, bluepilot_lateral/safety/lateral.h
     ("car/ford/fordcan.py", "create_lat_ctl_msg"): "f00a87f31389cb91",              # bluepilot_lateral/can/fordcan_ext.py
     ("car/ford/fordcan.py", "create_lat_ctl2_msg"): "4147e71aa7c6c51f",             # bluepilot_lateral/can/fordcan_ext.py
   },
   # StarPilot: the lateral checks gate on lateral_controls_allowed() (its AOL; BP_HOST_LAT_ALLOWED), and its
-  # Transit adds active-LKA arguments to create_lka_msg and a stock-LMC passthrough to create_lat_ctl_msg, neither
-  # used on the cars BluePilot lateral runs on (hosts/starpilot/safety_param.py)
+  # Transit adds a stock-LMC passthrough to create_lat_ctl_msg, not used on the cars BluePilot lateral runs on
+  # (hosts/starpilot/safety_param.py)
   "starpilot": {
-    ("safety/lateral.h", "steer_curvature_cmd_checks"): "bac2b4c0de5b2a97",  # ford_bp_curvature_cmd_checks, bluepilot_lateral/safety/lateral.h
-    ("car/ford/fordcan.py", "create_lka_msg"): "a3876bd67e579195",           # bluepilot_lateral/can/fordcan_ext.py
+    ("safety/lateral.h", "steer_curvature_cmd_checks"): "bac2b4c0de5b2a97",  # ford_bp_path_cmd_checks, bluepilot_lateral/safety/lateral.h
     ("car/ford/fordcan.py", "create_lat_ctl_msg"): "59eec05e601ac97e",       # bluepilot_lateral/can/fordcan_ext.py
     ("car/ford/fordcan.py", "create_lat_ctl2_msg"): "1653ca5622eccc77",      # bluepilot_lateral/can/fordcan_ext.py
   },

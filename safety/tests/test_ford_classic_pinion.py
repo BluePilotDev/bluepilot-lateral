@@ -17,16 +17,18 @@ import numpy as np
 
 from ....car.ford.values import CAR
 from ....car.vehicle_model import VehicleModel, calc_slip_factor
-from ...core.values_ext import (
-  FordSafetyFlagsSP, FORD_HOST_ONLY_PLATFORMS, FORD_NO_PINION_PLATFORMS, FORD_PINION_GEOMETRY_INDEX, FORD_PINION_GEOMETRY_SHIFT,
+from ...core.values_ext import FordSafetyFlagsSP
+from ...classic.values import (
+  FORD_HOST_ONLY_PLATFORMS, FORD_NO_PINION_PLATFORMS, FORD_PINION_GEOMETRY_INDEX, FORD_PINION_GEOMETRY_SHIFT,
   FORD_PINION_WHEELBASE,
 )
-from ...core.carcontroller_ext import pinion_vehicle_model, scale_tire_stiffness_per_mass
+from ...classic.controller import pinion_vehicle_model, scale_tire_stiffness_per_mass
 from ....car.ford.interface import CarInterface
-from .ford_bluepilot_common import (
+from .classic_common import (
   CURVATURE_TO_CAN, CURVATURE_ERROR_MIN_SPEED, MAX_CURVATURE_ERROR_CAN_PINION, pinion_geometry_table,
 )
-from . import test_ford_bluepilot_matrix as matrix
+from . import test_ford_classic_matrix as matrix
+from ...tests import host
 
 
 def pinion_param_sp(geometry_index: int) -> int:
@@ -178,6 +180,12 @@ class TestFordBPPinionCANFDStockSafety(FordExplorerPinionGeometry, BPPinionMixin
 
 class TestFordBPPinionCANFDLongitudinalSafety(FordExplorerPinionGeometry, BPPinionMixin, matrix.TestFordBPCANFDLongitudinalSafety):
   pass
+
+
+# the 0x417 status and the pinion source together: both receive checks (modes/ford.h ford_status_417_pinion_rx_checks)
+if host.FORD_CAR_CODE["0x417 stock safety tests"]:
+  class TestFordBPPinionStatus417Safety(FordExplorerPinionGeometry, BPPinionMixin, matrix.TestFordBPCANStatus417Safety):
+    pass
 
 
 class TestFordBPPinionBroncoSportSafety(FordBroncoSportPinionGeometry, BPPinionMixin, matrix.TestFordBPLongitudinalSafety):

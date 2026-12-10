@@ -7,7 +7,7 @@ rx-hook and every other upstream test runs against the BluePilot tx hook. Only t
 stock assertions the 4-signal lateral changes on purpose are replaced:
 
   * test_steer_allowed, test_curvature_rate_limits: assert upstream's single-signal limits; the
-    BluePilot equivalents are in test_ford_bluepilot_limits.py (every signal, exact boundaries).
+    BluePilot equivalents are in test_ford_classic_limits.py (every signal, exact boundaries).
   * test_max_lateral_acceleration: BluePilot caps at ISO_LATERAL_ACCEL - g*roll (~2.41 m/s^2)
     with a speed fudge, not upstream's ~3.6 m/s^2; CAN FD only.
   * test_rt_limits runs unchanged: it sends curvature-0 frames, which still get the message-rate
@@ -21,12 +21,12 @@ from ....safety.tests import common
 from ...core.values_ext import FordSafetyFlagsSP
 from ....safety.tests import test_ford
 from ....safety.tests.libsafety import libsafety_py
-from .ford_bluepilot_common import (
+from .classic_common import (
   BPFordLateralModel, CURVATURE_TO_CAN, MAX_CURVATURE_ERROR_CAN, CURVATURE_SIGNAL_MAX_CAN,
 )
 from ...tests import host
 
-SKIP_REASON = "BluePilot 4-signal limits are asserted in test_ford_bluepilot_limits.py"
+SKIP_REASON = "BluePilot 4-signal limits are asserted in test_ford_classic_limits.py"
 
 # the mixin is always combined with an upstream Ford test class: the type checker sees that base, run time doesn't
 if TYPE_CHECKING:
@@ -67,6 +67,53 @@ class BPLateralMatrixMixin(_Base):
   def test_steer_allowed(self):
     pass
 
+  # BluePilot's own lateral measures the curvature as bp-dev does, on the restraints module's yaw rate (0x091; or the
+  # pinion), not the brake module's compensated one (0x077) the firmware and stock checks use (modes/ford.h rx hook).
+  # Its controller measures on the same signal (CarState.yawRate), so the two agree; test_classic_measures_on_0x091
+  # pins it. These four are about the 0x077 measurement
+  MEASURED_ON_0X077 = "the firmware and stock checks' measurement on 0x077; BluePilot's own lateral measures on 0x091"
+
+  @unittest.skip(MEASURED_ON_0X077)
+  def test_angle_measurements(self):
+    pass
+
+  @unittest.skip(MEASURED_ON_0X077)
+  def test_learnt_yaw_offset(self):
+    pass
+
+  @unittest.skip(MEASURED_ON_0X077)
+  def test_yaw_rate_raw_not_measured(self):
+    pass
+
+  @unittest.skip(MEASURED_ON_0X077)
+  def test_yaw_rate_comp_no_value(self):
+    pass
+
+  # the mode check runs before every steering check (modes/ford.h ford_lat_ctl_mode_violation), so a frame it refuses
+  # never reaches this one either; the step this test sends is inside BluePilot's own rate tables at 15 m/s
+  @unittest.skip("the step is inside BluePilot's own rate tables; the mode check is ahead of every steering check")
+  def test_a_frame_refused_for_its_mode_is_not_the_last_frame_sent(self):
+    pass
+
+  def test_classic_measures_on_0x091(self):
+    """The curvature measurement follows the restraints module's yaw rate (0x091), as bp-dev's, and the compensated one
+    (0x077) doesn't move it."""
+    if getattr(self, "GEOMETRY_INDEX", None):
+      self.skipTest("the pinion source measures on the pinion")
+    for speed in (5., 20.):
+      for curvature in (0.002, -0.002):
+        self._reset_curvature_measurement(0, speed)
+        if host.FORD_CAR_CODE["compensated yaw rate (0x077)"]:  # a host without it has no 0x077 to leave out
+          comp_msg = "_yaw_rate_comp_msg"  # by name: BluePilot's Ford car code's test_ford helper, unknown elsewhere
+          for _ in range(6):
+            self.assertTrue(self._rx(getattr(self, comp_msg)(curvature, speed)))
+          self.assertEqual((self.safety.get_curvature_meas_min(), self.safety.get_curvature_meas_max()), (0, 0))
+        for _ in range(6):
+          self.assertTrue(self._rx(self._yaw_rate_msg(curvature, speed)))
+        expected = round(curvature * CURVATURE_TO_CAN)
+        self.assertAlmostEqual(self.safety.get_curvature_meas_min(), expected, delta=1)
+        self.assertAlmostEqual(self.safety.get_curvature_meas_max(), expected, delta=1)
+
   @unittest.skip(SKIP_REASON)
   def test_curvature_rate_limits(self):
     pass
@@ -79,7 +126,7 @@ class BPLateralMatrixMixin(_Base):
 
   # IQ.Pilot's test_ford (from beta b589c894, upstream's error-band rework): the stock error band's relaxed
   # wind-down, and the stock controller against it with a measured-curvature offset. BluePilot's band is its
-  # own (test_ford_bluepilot_limits: test_curvature_error_band_convergence).
+  # own (test_ford_classic_limits: test_curvature_error_band_convergence).
   @unittest.skip(SKIP_REASON)
   def test_curvature_error_relaxed_rate_limits(self):
     pass
@@ -143,6 +190,15 @@ class TestFordBPCANFDLongitudinalSafety(BPLateralMatrixMixin, test_ford.TestFord
 
 class TestFordBPLongitudinalSafety(BPLateralMatrixMixin, test_ford.TestFordLongitudinalSafety):
   CANFD = False
+
+
+# the 2020-24 Explorer's programs that send their lane-centering status on 0x417 (Ford's own lane keeping while
+# openpilot isn't steering), with the car's own cruise; test_ford's class for them is BluePilot's Ford car code's
+if host.FORD_CAR_CODE["0x417 stock safety tests"]:
+  Status417StockSafety = vars(test_ford)["TestFordCANStatus417StockSafety"]  # by name: unknown to a type checker elsewhere
+
+  class TestFordBPCANStatus417Safety(BPLateralMatrixMixin, Status417StockSafety):
+    CANFD = False
 
 
 if __name__ == "__main__":
