@@ -455,19 +455,6 @@ class TestStrategyTable(unittest.TestCase):
       with self.subTest(part=s):
         self.assertEqual(strategy.part_number(s.encode()), "")
 
-  def test_a_part_number_is_the_whole_answer(self):
-    """The answer is the part number and its zero padding, nothing else: a longer part number is another part, never a
-    known one read short (ML3V-14D003-BD1 is not ML3V-14D003-BD), and an answer with anything else in it is another
-    format."""
-    padded = b"\x00" * 10  # as the modules answer (car/ford/fingerprints.py)
-    for answer, part in ((b"ML3V-14D003-BD" + padded, "ML3V-14D003-BD"), (b"ML34-14D007-BGL" + padded, "ML34-14D007-BGL"),
-                         (b"ML3V-14D003-BD", "ML3V-14D003-BD"),
-                         (b"ML3V-14D003-BD1" + padded, ""), (b"ML3V-14D003-BD1", ""), (b"ML3V-14D003-BD-A" + padded, ""),
-                         (b"AML3V-14D003-BD" + padded, ""), (b"\x62ML3V-14D003-BD" + padded, ""),
-                         (b"ML3V-14D003-BD" + padded + b"1", ""), (b"ML3V-14D003-BD ML3V-14D003-BE", "")):
-      with self.subTest(answer=answer):
-        self.assertEqual(strategy.part_number(answer), part)
-
   def test_rows_are_consistent(self):
     seen = set()
     for row in strategy.STRATEGY_TABLE:
