@@ -27,16 +27,17 @@ def run(bp, n, curvature=0.004, v_ego=20., status=None, lat_active=True):
 class TestCurvatureSignalMost(unittest.TestCase):
   def test_bc_cb_carries_a_curve_in_path_angle_past_its_most_curvature_signal(self):
     """BC + CB's curvature signal stays at or under its curve's most (202 steps, 0.00404 1/m), so its module's preview
-    time never falls to its step; a tighter curve goes into path angle. Other rows send the curvature as before."""
+    time never falls to its step; a tighter curve goes into path angle (here one the signal's end, 0.02 1/m, leaves room
+    for). Other rows send the curvature as before."""
     most = limits.GAIN_CURVES[10].curvature_max_can
     self.assertEqual(most, 202)
     bp = controller(module=F150_BC_CB, path_angle=None)
-    frames = run(bp, 200, curvature=0.02, v_ego=8., status=pscm_status(PscmState.active))
+    frames = run(bp, 200, curvature=0.016, v_ego=8., status=pscm_status(PscmState.active))
     self.assertLessEqual(max(abs(f[CURVATURE]) for f in frames), most / limits.CURVATURE_TO_CAN + 1e-9)
     self.assertAlmostEqual(abs(frames[-1][CURVATURE]), most / limits.CURVATURE_TO_CAN)
     self.assertGreater(abs(frames[-1][PATH_ANGLE]), 0.1)
     bd = controller(module=F150_2021, path_angle=None)
-    self.assertGreater(max(abs(f[CURVATURE]) for f in run(bd, 200, curvature=0.02, v_ego=8., status=pscm_status(PscmState.active))),
+    self.assertGreater(max(abs(f[CURVATURE]) for f in run(bd, 200, curvature=0.016, v_ego=8., status=pscm_status(PscmState.active))),
                        most / limits.CURVATURE_TO_CAN)
 
 
@@ -396,21 +397,28 @@ class TestCommand(unittest.TestCase):
     return bp.last_path_angle / limits.PATH_ANGLE_TO_CAN
 
   def test_a_tight_slow_turn_is_asked_of_the_module(self):
-    """A steady 25 m turn at 15 km/h asks for more than the curvature signal carries (0.02 1/m). The
-    rest is path angle, held to what its rate takes back in PATH_ANGLE_UNWIND_TIME. At 1 s that held the
-    module to 0.868 of the request; from 2 s it gets all of it."""
+    """A steady 25 m turn at 15 km/h asks for more than the curvature signal carries (0.02 1/m). What the
+    module steers for, curvature plus path angle, is held to the signal's end, as the panda holds it: the
+    module is asked for nearly all of that, and never more. (Before, path angle carried the rest of the turn.)"""
     bp = controller(module=F150_2021, path_angle=None)
     request, v = 1 / 25, 15 / 3.6
+    end = limits.CURVATURE_MAX_CAN / limits.CURVATURE_TO_CAN
+    asked_most = 0.
     for _ in range(160):  # 8 s
       _, asked = bp.step_lateral(car_control(True, request), car_state(v, 0., pscm_status(PscmState.active)))
-    self.assertGreaterEqual(asked / request, 0.95)
+      asked_most = max(asked_most, asked)
+    self.assertLessEqual(asked_most, end)
+    self.assertGreaterEqual(asked / end, 0.95)
 
   def test_path_angle_adds_no_more_than_a_second_of_its_rate(self):
     """A request far beyond what the curvature signal carries, at walking speed: the path angle stops
-    at what its rate takes back in PATH_ANGLE_UNWIND_TIME, not at the signal's 0.5 rad."""
+    where what the module steers for reaches the curvature signal's end, inside what its rate takes back in
+    PATH_ANGLE_UNWIND_TIME, never at the signal's 0.5 rad."""
     bp = controller(module=F150_2021)
     held = bp.row.path_angle_rate * carcontroller_ext.PATH_ANGLE_UNWIND_TIME
-    self.assertAlmostEqual(self._path_angle(bp, 400, 0.08), held, delta=0.0005)
+    path_angle = self._path_angle(bp, 400, 0.08)
+    self.assertGreater(path_angle, 0.)
+    self.assertLess(path_angle, held)
     # and it is back at zero that long after the request is what curvature carries
     frames = round(carcontroller_ext.PATH_ANGLE_UNWIND_TIME / limits.STEER_DT) + 1
     self.assertEqual(self._path_angle(bp, frames, bp.last_curvature / limits.CURVATURE_TO_CAN), 0.)
@@ -418,10 +426,12 @@ class TestCommand(unittest.TestCase):
   def test_no_path_angle_is_built_while_the_driver_steers(self):
     """A turn the driver makes by hand with lateral control engaged: the path angle stays at zero, and
     one that was there falls at its rate, whatever the request."""
-    bp = controller(module=F150_2021)
+    # BC + CB: its curvature signal stops at 202 steps (its curve's most), so path angle carries the turn the
+    # signal's end leaves room for
+    bp = controller(module=F150_BC_CB)
     self.assertEqual(self._path_angle(bp, 100, 0.08, pressed=True), 0.)
     built = self._path_angle(bp, 100, 0.08)
-    self.assertGreater(built, 0.05)
+    self.assertGreater(built, 0.04)
     one_frame = bp.row.path_angle_rate * limits.STEER_DT
     self.assertAlmostEqual(self._path_angle(bp, 1, 0.08, pressed=True), built - one_frame)
     # all of it gone in the time its rate takes back what it may add

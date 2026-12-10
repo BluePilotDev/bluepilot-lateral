@@ -95,8 +95,8 @@ static inline float ford_bp_path_angle_gain_max(float speed) {
 // was sent since, and the module can hold an old curvature with a new path angle. The panda keeps the range each copy
 // can be in: both ends move toward the last frame it let through at the module's rate, and that frame and zero are
 // always inside. Then, comma's rules:
-//   * maximum: the lateral acceleration cap on the frame, as comma has it, on the curvature signal (K2 = 0) and on
-//     the implied curvature at the largest gain (what the module steers for is linear in K2, so every gain in between
+//   * maximum: the lateral acceleration cap on the frame, as comma has it, never past the curvature signal's end
+//     (0.02 1/m), on the curvature signal (K2 = 0) and on the implied curvature at the largest gain (what the module steers for is linear in K2, so every gain in between
 //     is inside; a large curvature can't hide behind an opposite path angle);
 //   * and on the most the copies can steer for once the module has this frame, each range at its worse end (zero
 //     for a path angle that takes away, so at the largest gain for one that adds and none for the other): no higher
@@ -241,7 +241,10 @@ static inline bool ford_bp_path_cmd_checks(int desired_curvature, int desired_pa
 
     // *** lateral accel limit, on the curvature signal and on the implied curvature ***
     const float max_curvature = limits->max_lateral_accel / (fudged_speed * fudged_speed);  // cap on curvature: a_lat / v^2
-    const int max_curvature_can = (max_curvature * base->curvature_to_can) + 1.;  // in wire steps (+1 allowance)
+    const int max_curvature_accel_can = (max_curvature * base->curvature_to_can) + 1.;  // in wire steps (+1 allowance)
+    // never past the curvature signal's end: at low speed a_lat / v^2 lies far past it, and the implied curvature and
+    // the copies' ranges are held by this cap alone
+    const int max_curvature_can = safety_min_int(max_curvature_accel_can, base->max_curvature);
     violation |= safety_max_limit_check(desired_curvature, max_curvature_can, -max_curvature_can);  // curvature signal within the cap
     violation |= safety_max_limit_check(implied, max_curvature_can, -max_curvature_can);  // total curvature within the cap
     // and on the most the module's copies can steer for once it has this frame: no higher than the cap (with the half

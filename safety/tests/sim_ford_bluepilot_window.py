@@ -502,6 +502,34 @@ class TestFordBluePilotWindow(unittest.TestCase):
         self.assertGreater(with_path_angle, 0)
         self.assertEqual((len(over), over[:1]), (0, []))
 
+  def test_a_slow_tight_turn_stops_at_the_curvature_signals_end(self):
+    """At 5 m/s comma's cap allows far more than the curvature signal's end (0.02 1/m), and a row with a high gain
+    (bound 15, the 2023-24 Corsair's; bound 10, the 2024 Mustang's module) reaches it with a small path angle. Asked
+    for a 25 m turn, the controller brings what the module steers for (curvature plus gain x path angle) to the
+    signal's end at the gain it reads (1 m/s under the panda's speed, the larger) and holds it there; at the panda's own
+    gain it is never past it, and the panda takes every frame."""
+    from .ford_bluepilot_common import gain_can
+    for car, module, number in ((CAR.FORD_ESCAPE_MK4_5, CORSAIR_2023, 15), (CAR.FORD_F_150_MK14, MUSTANG_2024, 10)):
+      with self.subTest(number=number):
+        sim = Sim(car, module, path_angle=None)
+        try:
+          self.assertEqual(bound_of(sim.CP_SP.safetyParam), number)
+          curve = limits.PANDA_BOUNDS[number][0]
+          panda, controller = [], []  # what the module steers for at the panda's largest gain, and at the controller's
+          for _ in range(800):  # 8 s
+            for f in sim.run(5., 0.04, 0.04):
+              d = decode((0x3D6 if sim.canfd else 0x3D3, f.dat, 0))
+              c, p = d["LatCtlCurv_No_Actl"] * limits.CURVATURE_TO_CAN, d["LatCtlPath_An_Actl"] * limits.PATH_ANGLE_TO_CAN
+              panda.append(abs(c + float(gain_can(5., curve)) * p))
+              controller.append(abs(c + float(gain_can(5. - limits.PANDA_SPEED_MARGIN, curve)) * p))
+          self._assert_all_accepted(sim)
+          self.assertEqual(float(sim.safety.get_vehicle_speed_min()), 5.)
+          self.assertLessEqual(max(panda), limits.CURVATURE_MAX_CAN + 0.5)
+          self.assertGreater(controller[-1], 0.99 * limits.CURVATURE_MAX_CAN)
+          self.assertLessEqual(max(controller), limits.CURVATURE_MAX_CAN + 0.5)
+        finally:
+          sim.close()
+
   def test_the_harness_can_refuse(self):
     """A frame outside the window is refused here, so an all-accepted run means something."""
     def scenario(sim):

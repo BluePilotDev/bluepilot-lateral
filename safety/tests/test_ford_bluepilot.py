@@ -312,12 +312,18 @@ class BluePilotLateralTests(BluePilotLateralOn):
       self.assertFalse(self._tx(self.path_msg(True, jump, path_angle)), speed)
 
   def test_path_angle_range(self):
+    """At walking speed the lateral acceleration cap is far away, and what the module steers for is held to the
+    curvature signal's end (0.02 1/m): so is the path angle, at its gain, long before its own signal's end (0.5 rad)."""
     self._needs_path_angle()
     self.safety.set_controls_allowed(True)
-    self._reset_curvature_measurement(0, 1.)  # the cap is far away at walking speed
+    self._reset_curvature_measurement(0, 1.)
+    g = gain_can(self.speeds()[0], self.curve)
+    end = np.float32(limits.CURVATURE_MAX_CAN) + np.float32(0.5)  # the signal's end, with the implied curvature's rounding
+    most = max(p for p in range(limits.PATH_ANGLE_MAX_CAN + 1) if np.float32(g * np.float32(p)) <= end)
+    self.assertLess(most, limits.PATH_ANGLE_MAX_CAN)
     for sign in (1, -1):
-      self._walk_to(0, sign * 1000)
-      self.assertFalse(self._tx(self.path_msg(True, 0, sign * 1001)))
+      self._walk_to(0, sign * most)
+      self.assertFalse(self._tx(self.path_msg(True, 0, sign * (most + 1))))
 
   def test_band_only_without_path_angle(self):
     """comma's band around the measured curvature (on 0x077), on BluePilot's rows without path angle only: with the car in
@@ -543,6 +549,28 @@ class TestFordBluePilotGainCurves(BoundCap, unittest.TestCase):
         self._walk(0, most - 1, 1, step_p)
         self.assertTrue(self._tx(0, most))
         self.assertFalse(self._tx(0, most + 1))
+
+  def test_implied_curvature_never_past_the_signals_end(self):
+    """At low speed the lateral acceleration cap lies far past the curvature signal's end, 0.02 1/m (1000 steps; at 5 m/s
+    comma's 3.6 m/s^2 allows 0.225 1/m at the 4 m/s the check reads): what the module steers for, curvature plus gain x
+    path angle, is held to the signal's end as the curvature signal is. A row with a high gain reaches it with a small
+    path angle (bound 15, its curve 11; bound 10, curve 7): the most the panda takes, and one step more refused, with
+    path angle alone and beside a curvature of 500 steps."""
+    end = np.float32(limits.CURVATURE_MAX_CAN) + np.float32(0.5)  # the signal's end, with the implied curvature's rounding
+    for number, curve in ((15, 11), (10, 7)):
+      self.assertEqual(curve_param(curve), firmware_param(number))
+      for curvature in (0, 500):
+        self._init(curve)
+        reset_measurement_band_off(self.h, 5.)
+        v_min = float(self.h.safety.get_vehicle_speed_min())
+        g = gain_can(v_min, curve)
+        self.assertGreater(g * limits.PATH_ANGLE_MAX_CAN, 2 * limits.CURVATURE_MAX_CAN)  # path angle alone could go far past it
+        most = max(p for p in range(limits.PATH_ANGLE_MAX_CAN + 1) if np.float32(curvature) + np.float32(g * np.float32(p)) <= end)
+        step_p = max(int((jerk_step_can(v_min) - 101) / float(g)), 1)
+        with self.subTest(number=number, curvature=curvature):
+          self._walk(curvature, most - 1, 100, step_p)
+          self.assertTrue(self._tx(curvature, most))
+          self.assertFalse(self._tx(curvature, most + 1))
 
   def test_no_curve_no_path_angle(self):
     """A bound without a gain curve (curve_param(0): a curvature-only row's), or a curve no bound has (curve_param of one

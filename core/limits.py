@@ -43,9 +43,10 @@ opposite and is applied where the frame is packed.
 # ---- plain-English guide ----
 # The panda (the safety firmware between the comma and the truck) refuses any steering frame that breaks its rules.
 # This file is the controller's copy of those same rules, so we only ever send frames the panda will accept.
-# The rules are: (1) a lateral acceleration cap (curvature x speed^2), (2) a lateral jerk limit (how far the command may
-# move in one 50 ms frame), (3) on path-angle rows, a model of the module's own rate-limited copies of each signal, so
-# the total curvature the module could end up steering for never exceeds the cap.
+# The rules are: (1) a lateral acceleration cap (curvature x speed^2), never past the curvature signal's end (0.02 1/m),
+# (2) a lateral jerk limit (how far the command may move in one 50 ms frame), (3) on path-angle rows, a model of the
+# module's own rate-limited copies of each signal, so the total curvature the module could end up steering for never
+# exceeds the cap.
 # ---------------------------------
 import math  # square roots, ceil/floor, infinity
 from dataclasses import dataclass  # small fixed record types
@@ -444,7 +445,9 @@ def window(last_curvature: int, last_path_angle: int, v_ego: float, canfd: bool,
   move toward (the last command unless the panda refused a frame since: Ledger), and without path angle comma's band
   around the measured curvature (curvature_band; None: none)."""
   v = max(v_ego, 1.0)  # speed, at least 1 m/s
-  cap = max_lateral_accel(canfd, limit_table, v) / (v * v) * CURVATURE_TO_CAN  # cap in curvature steps: a_lat / v^2
+  # cap in curvature steps: a_lat / v^2, never past the curvature signal's end (the panda holds what the module steers
+  # for there too: at low speed a_lat / v^2 lies far past it)
+  cap = min(max_lateral_accel(canfd, limit_table, v) / (v * v) * CURVATURE_TO_CAN, CURVATURE_MAX_CAN)
   step = MAX_LATERAL_JERK / (v * v) * STEER_DT * CURVATURE_TO_CAN  # jerk step in curvature steps: jerk / v^2 x 0.05 s
   curve = GAIN_CURVES.get(gain_curve)  # the gain curve (None if no path angle)
   if copies is None or curve is None:  # no path angle:

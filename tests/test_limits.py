@@ -13,9 +13,10 @@ class TestLimits(unittest.TestCase):
         w = window(0, 0, v, canfd)
         vv = max(v, 1.) ** 2
         step = limits.MAX_LATERAL_JERK / vv * limits.STEER_DT * limits.CURVATURE_TO_CAN
-        self.assertAlmostEqual(w.curvature_high, step)
-        self.assertAlmostEqual(w.implied_low, -step)
-        cap = limits.max_lateral_accel(canfd) / vv * limits.CURVATURE_TO_CAN
+        # the cap: the lateral acceleration cap, never past the curvature signal's end (at 0.5 and 5 m/s it is the end)
+        cap = min(limits.max_lateral_accel(canfd) / vv * limits.CURVATURE_TO_CAN, limits.CURVATURE_MAX_CAN)
+        self.assertAlmostEqual(w.curvature_high, min(step, cap))
+        self.assertAlmostEqual(w.implied_low, -min(step, cap))
         w = window(round(cap), 0, v, canfd)
         self.assertAlmostEqual(w.curvature_high, cap)
 
