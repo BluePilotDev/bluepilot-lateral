@@ -1763,6 +1763,19 @@ class TestFordBluePilotInitHold(unittest.TestCase):
     for copy in (libsafety_py.libsafety.safety_a, libsafety_py.libsafety.safety_b):
       self.assertEqual(6, copy.state.bp.path_check.speed_samples)
 
+  def test_only_the_speed_message_is_counted_as_a_speed_sample(self):
+    # the count follows the message the speed samples come from, and no other
+    self._init(curve_param(1))
+    copies = (libsafety_py.libsafety.safety_a, libsafety_py.libsafety.safety_b)
+    for _ in range(4):
+      self.h._rx(self.h._speed_msg_2(30.))
+    for copy in copies:
+      self.assertEqual(0, copy.state.bp.path_check.speed_samples)
+    for _ in range(4):
+      self.h._rx(self.h._speed_msg(30.))
+    for copy in copies:
+      self.assertEqual(4, copy.state.bp.path_check.speed_samples)
+
   def test_the_hold_ends_after_its_time(self):
     for start in (0, 2 ** 32 - 1_000_000):
       with self.subTest(start=start):
