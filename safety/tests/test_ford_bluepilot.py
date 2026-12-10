@@ -1185,7 +1185,7 @@ class TestFordBluePilotRangeRules(BoundCap, unittest.TestCase):
     # refused frame with a large path angle, what the copies can steer for is still the curvature they hold plus the
     # new frame's path angle, and a frame that takes that past the cap is refused (not let through as no more than
     # the refused frame "could" steer for)
-    g, cap, cap_half, step = self._init()
+    g, cap, cap_half, step = self._init((15.,) * 6)  # where the cap is under the curvature signal's end
     for sign in (1, -1):
       with self.subTest(sign=sign):
         c = cap - 40
@@ -1200,8 +1200,8 @@ class TestFordBluePilotRangeRules(BoundCap, unittest.TestCase):
     # the copies hold a curvature; the frame takes some of it into path angle, what the wire implies kept level: the
     # copies can then steer for the old curvature beside the new path angle. Half a step past the cap is the most the
     # implied curvature's rounding allows them; a frame that takes them about a step past it is refused
-    g, cap, cap_half, step = self._init()
-    p = min(range(10, 40), key=lambda p: abs((math.floor(cap + 1.5 - g * p) + g * p) - (cap + 1.)))
+    g, cap, cap_half, step = self._init((15.,) * 6)  # where the cap is under the curvature signal's end
+    p = min(range(10, 30), key=lambda p: abs((math.floor(cap + 1.5 - g * p) + g * p) - (cap + 1.)))
     c = math.floor(cap + 1.5 - g * p)
     most = c + g * p
     self.assertTrue(cap + 0.7 < most < cap + 1.3, most)
