@@ -9,8 +9,8 @@ from .. import host_types
 
 HOST_TYPES = Path(host_types.__file__)
 
-# LateralInputs as it was when it lived in the structs.py hook (#63 moved it, fields unchanged): the
-# host fills these, so a rename or a new default changes what every host sends
+# LateralInputs: the host fills these, so a rename or a new default changes what every host sends. A
+# host that doesn't fill the two panda fields changes nothing: their defaults are "allowed" and zero.
 LATERAL_INPUTS = {
   "valid": False,
   "pathYawRate": [], "pathX": [], "pathY": [],
@@ -18,6 +18,7 @@ LATERAL_INPUTS = {
   "laneLineProbs": [], "laneLineStds": [],
   "laneChangeState": 0, "laneChangeDirection": 0,
   "steerRatio": 0.0, "stiffnessFactor": 0.0, "roll": 0.0, "angleOffsetDeg": 0.0, "lateralDelay": 0.0,
+  "pandaLateralAllowed": True, "safetyTxBlocked": 0, "pandaCarSafety": True,
 }
 
 
@@ -28,6 +29,13 @@ class TestHostTypes(unittest.TestCase):
     for name, default in LATERAL_INPUTS.items():
       self.assertEqual(getattr(li, name), default, name)
       self.assertIs(type(getattr(li, name)), type(default), name)
+
+  def test_status_values_are_plain(self):
+    """A host copies the status into its own message field by field, and a message type takes an enum
+    member for neither an integer nor a string: the status a controller hands out before its first
+    steering frame is the default one."""
+    for name, value in dataclasses.asdict(host_types.LateralStatus()).items():
+      self.assertTrue(type(value) in (bool, int, float, str), name)
 
   def test_list_defaults_are_not_shared(self):
     a, b = host_types.LateralInputs(), host_types.LateralInputs()

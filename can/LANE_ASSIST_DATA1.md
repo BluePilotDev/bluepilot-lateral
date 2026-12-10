@@ -7,9 +7,9 @@ BluePilot sends that curvature, the *shadow curvature*, plus an "angle mode enga
 and the panda reads it in the TX hook as it goes out. A separate message was tried first: the panda
 never receives its own TX, and an RX check for it blocked controls car-wide (2026-07-09).
 
-Packed by `create_lka_msg` in `fordcan_ext.py`; read by `ford_bp_lka_tx` in `../safety/ford.h`. The
+Added to the host's own frame by `with_angle_mode_bits` in `fordcan_ext.py`; read by `ford_bpc_lka_tx` in `../safety/classic/ford.h`. The
 byte positions, mask and scale are named once on each side (`BP_LKA_*` in `fordcan_ext.py`,
-`FORD_BP_LKA_*` in `../safety/ford_declarations.h`), and `../tests/test_lane_assist_data1.py` checks
+`FORD_BPC_LKA_*` in `../safety/classic/ford_declarations.h`), and `../tests/test_classic_lane_assist_data1.py` checks
 that they agree with each other and with the DBC.
 
 ## Layout

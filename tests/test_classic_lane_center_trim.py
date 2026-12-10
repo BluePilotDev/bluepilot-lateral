@@ -10,9 +10,9 @@ import numpy as np
 
 from ...car.ford.interface import CarInterface
 from ...car.ford.values import CAR
-from ..core.carcontroller_ext import InputTracker, SharedLateralState
-from ..core.lane_center_trim import LaneCenterTrim, _CORRECTION_ROC_PER_TICK
-from ..core.lateral_angle_ext import LateralAngleExt
+from ..classic.controller import InputTracker, SharedLateralState
+from ..classic.lane_center_trim import LaneCenterTrim, _CORRECTION_ROC_PER_TICK
+from ..classic.lateral_angle_ext import LateralAngleExt
 from ..params.param_store import ParamStore
 
 

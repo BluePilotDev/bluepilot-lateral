@@ -20,13 +20,19 @@ mutation: Any = importlib.import_module(f"{PKG}.safety.tests.mutation")
 mutation.SAFETY_DIR = mutation.ROOT / PKG / "bluepilot_lateral" / "safety"
 
 # Equivalent mutants: no test can kill them, so they are skipped (mutation.py skips the ones it can prove
-# equivalent itself). ford.h's +-0.02 range check in ford_lmc_checks is the same +-1000 CAN cap as lateral.h's
-# max_curvature check, which blocks every frame it would (its steering-off and controls-not-allowed
-# checks cover the rest), and the range check writes no state (only ford_bp_curvature_cmd_checks
-# resets desired_last). It stays as the backstop if a platform's max_curvature ever differs, and a
-# test can reach it then.
+# equivalent itself). Each entry is (file, line, original, mutated); an entry whose site has moved or gone fails the
+# run, so the list can't go stale silently.
 KNOWN_SURVIVORS = {
-  (f"{PKG}/bluepilot_lateral/safety/ford.h", 156, "|=", "&="),
+  # ford.h ford_bp_init: `curve <= 11U` and `limit <= 8U` bound a curve and a table read from the generated bounds
+  # (ford_bounds.h), whose every entry is a curve and a table the panda has (tests/test_limits.py
+  # test_bounds_are_the_pandas), so neither is ever one past the count: `<= 12U` and `<= 9U` take the same values
+  (f"{PKG}/bluepilot_lateral/safety/ford.h", 118, "11U", "12U"),
+  (f"{PKG}/bluepilot_lateral/safety/ford.h", 120, "8U", "9U"),
+  # classic/ford.h's +-0.02 range check in ford_bpc_lmc_checks is the same +-1000 CAN cap as classic/lateral.h's
+  # max_curvature check, which blocks every frame it would (its steering-off and controls-not-allowed checks cover the
+  # rest), and the range check writes no state (only ford_bpc_curvature_cmd_checks resets desired_last). It stays as
+  # the backstop if a platform's max_curvature ever differs, and a test can reach it then.
+  (f"{PKG}/bluepilot_lateral/safety/classic/ford.h", 174, "|=", "&="),
 }
 
 _find_sites = mutation.find_sites

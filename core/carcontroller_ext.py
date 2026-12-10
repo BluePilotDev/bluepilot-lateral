@@ -1,301 +1,314 @@
 """
 BluePilot Ford lateral: the one object the Ford CarController calls.
 
-Holds the two strategies, LateralCurvExt and LateralAngleExt, with the inputs and state they
-share, and does the strategy dispatch and message assembly. Lives above both strategy modules
-(rather than inside either) so it can call into both without the circular import that would
-result from one depending on the other.
+One controller, on curvature. Each steering frame:
+  1. decide whether to ask the steering module at all (core/request.py);
+  2. take the planner's curvature, inside the lateral acceleration the module will give;
+  3. on a row whose path angle switch is off, send it as curvature: comma's stock command without its
+     clip to the measured curvature;
+  4. on a row with path angle on, move curvature at the module's own rate, so the module's copy of
+     the signal equals ours, and put what that leaves of the request on path angle, in the module's
+     own gain. In a steady curve all of it is on curvature and the path angle is back at zero. What
+     the path angle adds is held to what its rate takes back in PATH_ANGLE_UNWIND_TIME (3 s), and to
+     nothing while the driver steers (_path);
+  5. fit the command into the panda's window (core/limits.py), which starts from zero after any
+     inactive frame, as the panda does;
+  6. when the host reports that the panda refused a frame while it allowed steering (a lost or
+     refused frame: the panda then restarts from zero), send an inactive frame, so the controller
+     restarts from zero too. With path angle, the panda keeps the range each of the module's copies can
+     be in, zero inside, so one inactive frame is enough and the next frame may be active;
+  7. while the driver holds the wheel through a turn of their own (core/human_turn.py), send the inactive
+     frame, which resets the module's curvature filter; on release the command ramps in from zero.
+Path offset and curvature rate are always inactive.
 
-The CarController owns apply_curvature_last, which the stock and BluePilot paths share: it is
-passed into step_lateral and the result returned, so switching BluePilot lateral off mid-drive
-continues from the last command, as before.
+Whether this controller steers is decided once, at car init, from the settings and the module's row
+(values_ext.ford_safety_param), because the panda is told then which check to run: it steers with "Firmware Lateral
+Control" on and a row for the module. A module without a row of its own (no answer, software not in the table, a row
+kept on the fallback or not supported), or any module with that setting off, is steered by BluePilot's own lateral
+(classic/, layer/lateral.py) with its own check: nothing of this controller's is proven on a module without a row.
+"Disable BP Lateral Control" gives comma's stock code; the host's CarController runs its stock path whenever
+update() returns False.
+
+This is the core: it takes the car's control and state and puts out the steering frame and what the module is
+asked to steer for. What BluePilot adds for its users (the health check, the status for the UI and the log, the
+host's per-frame inputs and the restart they trigger) is layer/lateral.py, which extends this class; the core
+imports nothing of it (tests/test_core_imports.py).
 """
-
-import math
-from types import SimpleNamespace
-
-from ...car import scale_rot_inertia_per_mass, scale_tire_stiffness_per_mass
-from ...car import ACCELERATION_DUE_TO_GRAVITY
-from ...car.ford.values import CarControllerParams, FordFlags
-from ...car.vehicle_model import VehicleModel
-from ..can import fordcan_ext
-from .lateral_angle_ext import LateralAngleExt
-from .lateral_curv_ext import LateralCurvExt, PrimaryLateralControl
-from ..params.manifest import value
-from ..params.param_store import ParamStore
-from .values_ext import (
-  FORD_PINION_FITTED_GEOMETRY, FORD_PINION_WHEELBASE, FordSafetyFlagsSP, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND, PINION_SHADOW_BAND_MARGIN,
-)
-from .human_turn import HumanTurnDetector
-from ..host_types import LateralInputs, LateralStatus
-from .lateral_inputs import ModelView, VehicleParamsView, lateral_inputs_complete
-
-
-def pinion_vehicle_model(CP):
-  """Vehicle model for the pinion-angle curvature measurement: CarSpecs, except where BluePilot's
-  pinion geometry uses another wheelbase (FORD_PINION_WHEELBASE, the same value as the C table),
-  keeping the platform's weight split and tire model."""
-  wheelbase = FORD_PINION_WHEELBASE.get(CP.carFingerprint)
-  if wheelbase is None:
-    return VehicleModel(CP)
-  center_to_front = wheelbase * CP.centerToFront / CP.wheelbase
-  front, rear = scale_tire_stiffness_per_mass(wheelbase, center_to_front, CP.tireStiffnessFactor)
-  inertia = scale_rot_inertia_per_mass(wheelbase)
-  # Both VehicleModel signatures: upstream's per-mass fields, and the mass-scaled ones an older host's
-  # model reads, at unit mass (mass cancels out of the model, so the two are the same model).
-  return VehicleModel(SimpleNamespace(
-    rotationalInertiaPerMass=inertia, wheelbase=wheelbase,
-    centerToFront=center_to_front, steerRatio=CP.steerRatio,
-    tireStiffnessFrontPerMass=front, tireStiffnessRearPerMass=rear,
-    mass=1.0, rotationalInertia=inertia, tireStiffnessFront=front, tireStiffnessRear=rear, steerRatioRear=0.))
+# ---- plain-English guide ----
+# This is "Database Tuning" (firmware control): the controller that steers when the setting is on AND the steering
+# module's part number has a row in BluePilot's database (core/module_tables.py). Think of it as a cascade: openpilot's
+# planner gives a curvature setpoint (1/m), this file turns it into the two numbers Ford's steering module (PSCM)
+# takes on the wire (curvature and path angle), then clamps them to what the panda will let through, so no frame is
+# refused. Units: "wire steps" are the raw integer counts on the CAN signal (curvature in 1/m times CURVATURE_TO_CAN).
+# ---------------------------------
+from ...car.ford.values import FordFlags  # Ford's car flags (CAN vs CAN FD, etc.)
+from ..can import fordcan_ext  # builds the CAN messages (LateralMotionControl / LateralMotionControl2)
+from ..host_types import RequestState  # the request states (off, requesting, active, driver_turn...) shown in the UI and log
+from .human_turn import HumanTurnDetector  # the "driver is making their own turn" latch
+# the limits module: unit conversions, the panda's gain curves and bounds, the window the panda allows, and the
+# trackers (Copies, Ledger) that mirror the panda's internal state
+from .limits import (CURVATURE_TO_CAN, GAIN_CURVES, PANDA_BOUNDS, PATH_ANGLE_TO_CAN, STEER_DT, Copies, Ledger, curvature_band,
+                     fit_path, max_lateral_accel, window)
+from .request import REQUEST_STATES, request_state  # the rule for when to ask the module to steer
+from .strategy import FALLBACK_PRECISION, FALLBACK_RAMP_TYPE, match_car  # finds this car's row in the database, and the values sent when not steering
+from .values_ext import bound_of, firmware_control  # reads which bound / whether firmware control is on from the startup safety bits
 
 
-def fitted_pinion_curvature(geometry, steering_angle_rad: float, v: float, roll: float) -> float:
-  """VehicleModel.calc_curvature with a fitted row's fixed slip factor, steer ratio and wheelbase in place of the
-  learned vehicle model: curvature from the steering angle (already less its offset), plus roll compensation. Same
-  sign as calc_curvature."""
-  slip_factor, steer_ratio, wheelbase = geometry
-  v2 = v * v
-  roll_compensation = 0.0 if abs(slip_factor) < 1e-6 else ACCELERATION_DUE_TO_GRAVITY * roll / ((1.0 / slip_factor) - v2)
-  return steering_angle_rad / (steer_ratio * wheelbase * (1.0 - slip_factor * v2)) + roll_compensation
+# The path angle is held to what its rate takes back in this time, s. The module moves its copy of the
+# path angle no faster than the row's rate, so a path angle built to the signal's range during a tight
+# turn keeps the car turning for seconds after the plan has straightened. At 1 s the hold stopped tight
+# slow turns short (a 25 m turn at 15 km/h got 0.868 of the request); at 3 s they get all of it, and the
+# recorded turns show the same wind-up as at 1 s: nothing is built while the driver steers. Hands off, an abrupt
+# exit at 15 km/h on 20 m keeps turning 2.8 s against 2.0 s to under 10 % of the turn, and at 20 km/h on 30 m 2.25 s against 2.15 s (a model of the truck with a
+# servo fitted to drives).
+# One value for every row: per-row values were tried and widened slow tight turns
+PATH_ANGLE_UNWIND_TIME = 3.0  # seconds: path angle may only add as much as it can unwind in 3 s
 
 
-class InputTracker:
-  """The model / vehicle-parameter inputs both strategies read, and the car's measured curvature.
-  Owned by BluePilotLateral and updated once per frame from the host's LateralInputs, before either
-  strategy runs."""
-
-  def __init__(self, CP, safety_param: int):
-    # Model / vehicle-parameter inputs arrive per frame from the host (see update)
-    self.VM = pinion_vehicle_model(CP)  # used only for the pinion-angle curvature measurement
-    self.model = None
-    self.lp = None
-    self.lateral_delay = 0.0
-
-    # BluePilot: steering-angle curvature measurement (bad-yaw-sensor workaround).
-    # Mirrors the STEER_ANGLE_CURVATURE flag the safety firmware reads from
-    # current_safety_param_sp -- both layers must always agree, so this is init-time
-    # state from the startup safety bits (values_ext.ford_safety_param), never a live settings read:
-    # a live flip against stale firmware would fight the panda.
-    self.bp_pinion_curvature_enabled = bool(safety_param & FordSafetyFlagsSP.STEER_ANGLE_CURVATURE)
-    # A platform whose pinion geometry is fitted to drive data measures with that row here too (get_current_curvature).
-    self.fitted_geometry = FORD_PINION_FITTED_GEOMETRY.get(CP.carFingerprint)
-
-    # The panda's own geometry row, for panda_band: the fitted row (the C table holds the same values), only with the
-    # pinion source on. With the yaw source the panda measures exactly as get_current_curvature does, and there is
-    # nothing to reconcile; a platform without a fitted row steers as without the guard.
-    self.panda_geometry = self.fitted_geometry if self.bp_pinion_curvature_enabled else None
-
-  def get_current_curvature(self, CS):
-    """Measured curvature of the car right now (OP sign convention).
-
-    The single measurement source for every BluePilot lateral consumer: the deviation
-    clip, the stall detector, and the shadow curvature published to ford.h's angle-mode
-    deviation check. The default source is the RCM yaw rate -- the same family stock
-    ford.h derives its angle_meas from. The shadow value judged against that check must
-    always come from the same measurement as the check's own reference, so route all
-    reads through here.
-
-    With the steering-angle curvature measurement enabled (FordPrefSteerAngleCurvature
-    toggle -> FordSafetyFlagsSP.STEER_ANGLE_CURVATURE), the pinion angle via the vehicle
-    model is used instead: some vehicles (e.g. a 2021 Explorer with a faulty RCM)
-    broadcast implausible VehYaw_W_Actl (sign-inverted vs IMU and steering geometry)
-    while its CAN quality flag still reads OK. The pinion angle (SteeringPinion_Data,
-    PSCM) is an equivalent measurement, independently validated against the comma IMU
-    (corr +0.99), and the panda safety angle_meas switches to the same source (see
-    bluepilot_lateral/safety/ford.h) -- the layers always agree. angleOffsetDeg/roll come from
-    liveParameters (paramsd, IMU-derived, not the car yaw sensor).
-
-    A platform with a fitted pinion row (FORD_PINION_FITTED_GEOMETRY) uses that row's geometry here as well, with the
-    same angle offset and roll, instead of the learned steer ratio and stiffness, which on such a vehicle move with the
-    kind of driving. The offset and roll are then all that separate this measurement from the panda's.
-    """
-    if self.bp_pinion_curvature_enabled:
-      angle_offset_deg = self.lp.angleOffsetDeg if self.lp is not None else 0.0
-      roll = self.lp.roll if self.lp is not None else 0.0
-      steering_angle_rad = math.radians(CS.out.steeringAngleDeg - angle_offset_deg)
-      if self.fitted_geometry is not None:
-        return -fitted_pinion_curvature(self.fitted_geometry, steering_angle_rad, CS.out.vEgoRaw, roll)
-      return -self.VM.calc_curvature(steering_angle_rad, CS.out.vEgoRaw, roll)
-    return -CS.out.yawRate / max(CS.out.vEgoRaw, 0.1)
-
-  def get_panda_curvature(self, CS):
-    """The curvature the panda measures right now (OP sign), by its own arithmetic: the raw pinion angle through its
-    fixed geometry row, with no angle offset, roll or learned parameter (ford_bp_rx_hook). None with the yaw source,
-    where the panda's measurement is get_current_curvature's."""
-    if self.panda_geometry is None:
-      return None
-    slip_factor, steer_ratio, wheelbase = self.panda_geometry
-    v = max(CS.out.vEgoRaw, 0.1)
-    return -math.radians(CS.out.steeringAngleDeg) / (steer_ratio * wheelbase * (1.0 - slip_factor * v * v))
-
-  def panda_band(self, CS):
-    """(low, high), OP sign: the range the panda will accept as shadow curvature right now, less the margin
-    (values_ext.PINION_SHADOW_BAND / _MARGIN). None with the yaw source."""
-    center = self.get_panda_curvature(CS)
-    if center is None:
-      return None
-    half = PINION_SHADOW_BAND - PINION_SHADOW_BAND_MARGIN
-    return center - half, center + half
-
-  def clip_command_to_panda_band(self, kappa: float, low: float, high: float, CS) -> float:
-    """kappa, already inside the deviation window [low, high], moved into the part of that window the panda will also
-    accept. It never leaves [low, high]: the panda's band only narrows the window, it does not replace it. Where the two
-    do not overlap no command satisfies both; kappa is then returned as it came, and the panda is left to judge the
-    frame as it would without this. With the yaw source, on a platform without a fitted row, and at or below
-    PANDA_BAND_MIN_SPEED kappa is returned untouched.
-
-    Only the angle strategy calls this. Curvature-primary mode clips around the same measurement without it (see
-    PINION_SHADOW_BAND in values_ext.py)."""
-    band = self.panda_band(CS)
-    if band is None or CS.out.vEgoRaw <= PANDA_BAND_MIN_SPEED:
-      return kappa
-    lo, hi = max(low, band[0]), min(high, band[1])
-    if lo > hi:
-      return kappa
-    return min(max(kappa, lo), hi)
-
-  def get_shadow_of_measurement(self, CS) -> float:
-    """What angle mode publishes as shadow curvature while nothing is steered from it (inactive, driver override,
-    stall blip, pressed): the measured curvature, kept inside the panda's band so the value the panda has latched at
-    the next enabled frame is one it accepts. get_current_curvature itself with the yaw source.
-
-    The same limit as the command: where the deviation window around the measurement and the panda's band do not
-    overlap, the measurement is published as it is. The two sides then disagree by more than this is meant to
-    reconcile, and a pressed frame must not pass the panda's check on a value moved to meet it."""
-    measured = self.get_current_curvature(CS)
-    band = self.panda_band(CS)
-    if band is None:
-      return measured
-    if measured - CarControllerParams.CURVATURE_ERROR > band[1] or measured + CarControllerParams.CURVATURE_ERROR < band[0]:
-      return measured
-    return min(max(measured, band[0]), band[1])
-
-  def update(self, li: LateralInputs):
-    """Take this frame's model / vehicle-parameter inputs from the host and update the vehicle model.
-
-    A frame is used only if it has the full modelV2 shape this code indexes into (33 path points,
-    both inner lane lines, 3+ probs/stds); anything else is ignored and the previous inputs are
-    kept, exactly as a stale SubMaster message was. That also makes fuzzed or partial inputs
-    safe: the producer's valid flag is necessary but not trusted on its own."""
-    if li.valid and lateral_inputs_complete(li):
-      self.model = ModelView(li)
-      self.lp = VehicleParamsView(li)
-      self.lateral_delay = li.lateralDelay
-
-    if self.lp is not None:
-      x = max(self.lp.stiffnessFactor, 0.1)
-      sr = max(self.lp.steerRatio, 0.1)
-      self.VM.update_params(x, sr)
+# simple clamp: keep value between low and high (like a high/low limit block)
+def _clip(value: float, low: float, high: float) -> float:
+  return low if value < low else high if value > high else value
 
 
-class SharedLateralState:
-  """The values both strategies read and write, so either mode sees what the other left, as when
-  the strategies were mixins on one object. bp_curvature_deviation_limited is the BluePilot UI's
-  deviation flag, from whichever mode ran."""
-
-  def __init__(self):
-    self.path_angle_last = 0.0
-    self.precision_type = 1  # 1=Precise, 0=Comfortable
-    self.bp_curvature_deviation_limited = False
-    self.human_turn_detector = HumanTurnDetector()
-
-
-class BluePilotLateral:
+# the controller object; layer/lateral.py builds on top of it (adds the health check and UI status)
+class PathController:
   def __init__(self, CP, safety_param: int, packer, CAN):
     """safety_param: the startup safety bits the panda was given (values_ext.ford_safety_param)."""
-    self.CP = CP
-    self.frame = 0
-    self.inputs = InputTracker(CP, safety_param)
-    self.shared = SharedLateralState()
-    self.curv = LateralCurvExt(self.inputs, self.shared)
-    self.angle = LateralAngleExt(CP, self.inputs, self.shared)
-    self.packer = packer
-    self.CAN = CAN
+    self.CP = CP  # the car's parameters (fingerprint, flags, etc.)
+    self.canfd = bool(CP.flags & FordFlags.CANFD)  # True on CAN FD trucks (2021+ F-150, Mach-E...), False on the older CAN-only cars
+    # the panda runs firmware control's check only when its bit was set at init (values_ext.firmware_control)
+    self.active = firmware_control(safety_param)  # True only if "Database Tuning" is on and the module has a row (decided once at car start)
+    self.match = match_car(CP)  # look up this car's steering module in the database: the match result (row, support level, reason)
+    self.row = self.match.plan  # the module's row, or the fallback's
+    # the bound car init sent the panda, and what the panda holds for it (limits.PANDA_BOUNDS, as safety/ford.h
+    # ford_bp_init reads it): its gain curve (0: path angle refused) and its CAN FD table (0: comma's cap)
+    # the bound number sent to the panda at start (which gain curve / limit table the panda uses); 0 when not active
+    self.bound = bound_of(safety_param) if self.active else 0
+    # what the panda will use for that bound: its path-angle gain curve number and its CAN FD limit table number
+    panda_curve, panda_limit = PANDA_BOUNDS.get(self.bound, (0, 0))
+    # path angle: the row's switch, and the bound gives the panda a curve for it
+    self.path_angle = self.row.uses_path_angle and panda_curve != 0  # use path angle only if the row says so AND the panda has a curve for it
+    # the gain curve and rates the panda bounds path angle with (0: none, no path angle)
+    self.gain_curve = panda_curve if self.path_angle else 0  # which gain curve to use (0 = none)
+    # the panda's lateral acceleration table on CAN FD, as the bound gives it (0: comma's cap)
+    self.limit_table = panda_limit  # which lateral acceleration table to use on CAN FD (0 = comma's standard cap)
+    self.path_angle = self.path_angle and self.gain_curve in GAIN_CURVES  # double-check the gain curve is one this code knows; otherwise no path angle
+    # the panda's ranges of the module's copies (limits.Copies), as the last frame left them
+    self.copies = Copies()  # mirror of the panda's tracking of the module's internal copies of each signal (see limits.Copies)
+    # the panda's own state, rebuilt from the frames it returned (limits.Ledger), frames not back taken as sent
+    self.ledger = Ledger()  # mirror of the panda's state rebuilt from the frames the panda echoed back (see limits.Ledger)
+    self._sent = (0, 0)  # the last frame the module was sent, as the ledger knows it: the copies move toward it
+    self._was_inactive = True  # the last frame sent was an inactive one (or none was sent yet)
+    self.packer, self.CAN = packer, CAN  # the CAN packer (encodes signals into bytes) and the bus numbers
+    # the rolling 0-15 message counter CAN FD requires
+    self._counter = 0  # LatCtlPath_No_Cnt (CAN FD): steps on every frame, the inactive one too
 
-    self.disable_BP_lat_UI = False
-    self.lateral_uncertainty = 0.0  # from whichever strategy ran last, for status()
-    # the panda only accepts 4-signal messages when this bit was set at init
-    self.bp_lateral_allowed = bool(safety_param & FordSafetyFlagsSP.BP_LATERAL)
+    # what the panda holds as the last command: wire steps, controller's sign
+    self.last_curvature = 0  # last curvature the panda saw from us, in wire steps
+    self.last_path_angle = 0  # last path angle the panda saw from us, in wire steps
+    # where the module's copy of the curvature signal is, in wire steps, not rounded (_path)
+    self._curvature = 0.  # our estimate of the module's own (rate-limited) copy of curvature, unrounded
+    # our copy of the module's preview time (strategy.Preview): where the module's start-up leaves it, from when the
+    # build starts, which is at or after the module starts (_preview)
+    # our estimate of the module's preview time (seconds); starts where the module starts
+    preview = self.row.preview  # set whenever path_angle is (StrategyRow.uses_path_angle)
+    self.preview_time = preview.t_start if self.path_angle and preview is not None else 0.
+    # the core's two inputs besides the car's control and state, set before each frame (layer/lateral.py):
+    # set each frame by layer/lateral.py from the panda's state
+    self.panda_lateral_allowed = True  # every panda allows lateral control
+    # send one inactive frame: the panda refused a steering frame, so it restarts from zero and the controller doesn't
+    # know where the panda's last command is; the inactive frame restarts both from zero
+    self._restart = False  # set when the panda refused a frame: send one inactive (mode 0) frame to resync to zero
+    self._requesting = False  # True when the last frame asked the module to steer
+    # the driver's own turn: while it lasts, the inactive frame, which resets the module's curvature filter (human_turn.py)
+    self.human_turn = HumanTurnDetector()  # the driver's-turn latch (core/human_turn.py)
+    self._v_ego = 0.  # vehicle speed, kept for logging
+    # this frame's outcome, for the layer: the request state, the module's status, the request, the cap asked for
+    # at most, and whether the panda's window held the command back
+    self.state = RequestState.off  # what happened this frame, for the UI/log (start: off)
+    self.pscm_status = None  # the module's lane-centering status message (None on cars without it)
+    self.pscm_limit = None  # the module's limit status (PscmStatus.limit's values), None where it reports none
+    self.pscm_state = None  # the module's lane-centering status (PscmState's values), None where it reports none
+    self.request = 0.  # the curvature openpilot asked for this frame (1/m)
+    self.lat_accel_limit = 0.  # the lateral acceleration cap used this frame (m/s^2)
+    self.limited = False  # True when the panda's window clipped the command
 
-  def update(self, inputs: LateralInputs, params: ParamStore, frame):
-    """Every frame: take this frame's model / vehicle-parameter inputs and settings, both from the host
-    (HOSTS.md). Returns whether BluePilot lateral is active."""
-    self.frame = frame
-    self.inputs.update(inputs)
-    self.curv.update_lateral_params(params)
-    self.angle.update_angle_params(params)
-    # One flag for every BP consumer (LatCtl dispatch, LKA angle-mode bits, mode reporting): the UI
-    # toggle, and the panda bit that was set at init. No 4-signal traffic to a stock-configured panda.
-    self.disable_BP_lat_UI = value(params, "disable_BP_lat_UI") or not self.bp_lateral_allowed
-    return not self.disable_BP_lat_UI
+  # the lateral acceleration ceiling (m/s^2) for this speed: the lower of the panda's cap and the module's own limit
+  def _lat_accel_limit(self, v_ego: float) -> float:
+    """The lateral acceleration to ask for at most, m/s^2: the panda's cap, or the module's own limit where lower."""
+    limit = max_lateral_accel(self.canfd, self.limit_table, v_ego)  # the panda's cap at this speed (CAN or CAN FD table)
+    row_limit = self.row.lat_accel(v_ego)  # the module's own limit from its database row (None if the row doesn't give one)
+    return limit if row_limit is None else min(limit, row_limit)  # take the lower of the two (if the row has none, just the panda's)
 
-  def step_lateral(self, CC, CS, actuators, apply_curvature_last):
-    """At STEER_STEP: the steer message(s). Returns (can_sends, apply_curvature): the CarController
-    keeps it and passes it back next time as apply_curvature_last."""
-    # BluePilot: select the BP lateral strategy by primary control variable.
-    #   angle     -> LateralAngleExt: kappa -> path_angle (c1), apply_curvature held at 0.
-    #   curvature -> LateralCurvExt: full 4-signal curvature-primary (default).
-    # Both return a LateralResult packed identically below.
-    # Do not run the stock curvature limits here or overwrite apply_curvature_last before the
-    # strategy runs. Panda rate-checks desired_curvature vs the last TX on the bus; that must match
-    # the prior frame's lat.apply_curvature only (not an intermediate stock-limited value).
-    angle_mode = self.curv.primary_lateral_control == PrimaryLateralControl.angle
-    if angle_mode:
-      lat = self.angle.update_angle_strategy(CC, CS, actuators)
-    else:
-      lat = self.curv.update(CC, CS, actuators, apply_curvature_last, self.CP)
-    apply_curvature = float(lat.apply_curvature)
-    self.lateral_uncertainty = float(lat.lateralUncertainty)
+  # the module "previews" ahead along the path; that preview time shrinks in tight curves and recovers slowly.
+  # We keep our own copy of it so we can predict the module's path angle gain.
+  def _preview(self, curvature: float, precision: int) -> None:
+    """Our copy of the module's preview time after one steering frame of this curvature (wire steps) and
+    precision bit: it falls at once with curvature and recovers at the module's rate, steering or not, as the
+    module's does from when it starts."""
+    preview = self.row.preview
+    assert preview is not None  # called on path-angle rows only, whose row has a preview (StrategyRow.uses_path_angle)
+    # the preview time the module would settle at for this curvature and precision bit
+    target = preview.preview_time(curvature / CURVATURE_TO_CAN, precision)
+    # it drops immediately to a lower target, but rises no faster than t_rise per second (rate-limited recovery)
+    self.preview_time = min(target, self.preview_time + preview.t_rise * STEER_DT)
 
-    # BluePilot: angle-mode human-turn override -- send lateral inactive (mode 0) while the
-    # driver manually turns, so the PSCM releases cleanly instead of stalling 2-3 s on
-    # re-engage (observed on Mach-E). Panda-clean: every ford.h check has a legitimate
-    # !steer_control_enabled branch for the zeroed frames; on release, path_angle ramps back
-    # from 0 through the soft ROC. Curvature mode keeps its own reset_steering path (zeroed
-    # signals with mode still active) in LateralCurvExt.
-    # The stall blip (lateral_angle_ext.py) rides the same mode-0 path: a short pulse that
-    # resets the PSCM's post-override attenuation when the deviation clip deadlocks hands-free.
-    lat_active = CC.latActive and not (angle_mode and (self.angle.angle_human_turn_active or self.angle.angle_stall_blip_active))
+  # split the wanted curvature between the two wire signals. Returns (curvature, path angle, gain). Think of it as a
+  # slow actuator (curvature, which the module rate-limits) plus a fast trim (path angle) that fills the gap.
+  def _path(self, want: float, v_ego: float, driver_steering: bool, engaging: bool = False) -> tuple[float, float, float]:
+    """The path to ask for, before the panda's window: (curvature steps, path angle steps, the
+    module's path angle gain in curvature steps per path angle step; 0 without path angle). engaging: the frame
+    before this one was inactive, and the row's module takes the first frame after one whole (quick engage)."""
+    row = self.row  # this car's database row
+    if not self.path_angle or row.preview is None:  # no path angle on this row (it has a preview whenever it has path angle): send everything as curvature
+      return want, 0., 0.  # curvature = the whole request, path angle = 0, gain = 0
+    if engaging:  # first frame after an inactive frame, on a module that accepts a step:
+      # Quick engage: the module takes this frame whole once it no longer reports Active (confirmed per row,
+      # StrategyRow.takes_frame_at_once), so it carries the whole request, as far as the panda's window lets it (a jerk
+      # step from zero)
+      curvature = want  # put the whole request on curvature right away
+    else:  # normal frame:
+      # At the module's own rate, from where its copy is. The position is kept unrounded: rounding
+      # each frame's step would move the signal up to half a wire step a frame faster than the module does.
+      # the most the module will move its copy of curvature in one 50 ms frame (row's rate x 0.05 s x scale)
+      curvature_step = row.curvature_rate * STEER_DT * CURVATURE_TO_CAN
+      # move our curvature toward the request, but no faster than the module itself would
+      curvature = _clip(want, self._curvature - curvature_step, self._curvature + curvature_step)
+    # never past the most curvature signal the panda lets through on this module (GainCurve.curvature_max): where the
+    # module's preview distance steps as its preview time falls, its time stays above that point; path angle carries the
+    # rest of the request
+    most = GAIN_CURVES[self.gain_curve].curvature_max_can
+    curvature = _clip(curvature, -most, most)
 
-    can_sends = []
-    if self.CP.flags & FordFlags.CANFD:
-      mode = 1 if lat_active else 0
-      counter = (self.frame // CarControllerParams.STEER_STEP) % 0x10
-      can_sends.append(fordcan_ext.create_lat_ctl2_msg(
-        self.packer, self.CAN, mode, lat.ramp_type, lat.precision_type,
-        -lat.path_offset, -lat.path_angle, -lat.apply_curvature, -lat.curvature_rate, counter
-      ))
-    else:
-      can_sends.append(fordcan_ext.create_lat_ctl_msg(
-        self.packer, self.CAN, lat_active, lat.ramp_type, lat.precision_type,
-        -lat.path_offset, -lat.path_angle, -lat.apply_curvature, -lat.curvature_rate
-      ))
-    return can_sends, apply_curvature
+    self._preview(curvature, row.precision)  # update our copy of the module's preview time for this curvature
+    # how much curvature one step of path angle is worth to the module at this speed and preview time
+    gain = row.preview.path_angle_gain(v_ego, self.preview_time) * CURVATURE_TO_CAN / PATH_ANGLE_TO_CAN
 
-  def status(self) -> LateralStatus:
-    """This frame's values for a BluePilot UI (HOSTS.md), as BP7 sets them on its car controller."""
-    angle_mode = self.curv.primary_lateral_control == PrimaryLateralControl.angle
-    return LateralStatus(
-      lateralUncertainty=self.lateral_uncertainty,
-      angleRateLimited=bool(angle_mode and self.angle.bp_angle_rate_limited),
-      curvatureRateLimited=bool(angle_mode and self.angle.bp_curvature_rate_limited),
-      curvatureDeviationLimited=bool(self.shared.bp_curvature_deviation_limited),
-      humanTurnLateralPaused=bool(angle_mode and self.angle.angle_human_turn_active),
-      stallBlipActive=bool(angle_mode and self.angle.angle_stall_blip_active),
-      disable_BP_lat_UI=bool(self.disable_BP_lat_UI),
-      primary_lateral_control=int(self.curv.primary_lateral_control),
-    )
+    # Two parts. Taking from the curvature signal what its slow rate still holds beyond the request
+    # (down to no command at all) undoes itself as the curvature signal arrives. Anything past that
+    # adds to what the module steers for and has to be taken back at the path angle's own rate: it is
+    # held to PATH_ANGLE_UNWIND_TIME of that rate, and to nothing while the driver steers, because the
+    # module yields to the driver's torque and what is built up then is still there when they let go.
+    cancels = -curvature / gain  # the path angle that would exactly cancel the curvature already on the wire (lets us back it off)
+    # a hold of the turn while the driver steers was tried and left out: what it held built up and stayed on release
+    # extra path angle allowed beyond canceling: what can unwind in 3 s, or zero while the driver is steering
+    added = 0. if driver_steering else row.path_angle_rate * PATH_ANGLE_UNWIND_TIME * PATH_ANGLE_TO_CAN
+    # path angle = the gap between what we want and what curvature carries, scaled by the gain, then clamped
+    # to [cancel the curvature .. plus the 3 s allowance]
+    path_angle = _clip((want - curvature) / gain, min(cancels, 0.) - added, max(cancels, 0.) + added)
+    path_angle_step = row.path_angle_rate * STEER_DT * PATH_ANGLE_TO_CAN  # most path angle may move in one frame (row's path angle rate)
+    path_angle = _clip(path_angle, self.last_path_angle - path_angle_step, self.last_path_angle + path_angle_step)  # rate-limit path angle from its last value
+    return curvature, path_angle, gain  # hand back the split
 
-  def step_lka(self, CC, hud_control):
-    """At LKA_STEP: the Lane_Assist_Data1 message."""
-    # BluePilot: tell bluepilot_lateral/safety/ford.h whether angle mode is engaged, packed into
-    # Lane_Assist_Data1's unused bits. shadow_curvature is negated to match the
-    # path_angle/apply_curvature wire convention that ford.h's angle_meas is calibrated against.
-    # Only called while BluePilot lateral is active (update returned True this frame), so the mode
-    # alone decides.
-    angle_mode_engaged = self.curv.primary_lateral_control == PrimaryLateralControl.angle
-    shadow_curvature = -self.angle.bp_kappa_cmd if angle_mode_engaged else 0.0
-    return fordcan_ext.create_lka_msg(
-      self.packer, self.CAN, CC.latActive, hud_control, angle_mode_engaged, shadow_curvature
-    )
+  # ===== called every steering frame (20 Hz): builds the steering message =====
+  def step_lateral(self, CC, CS):
+    """At STEER_STEP: the steering message. Returns (can_sends, the curvature asked of the module)."""
+    status = getattr(CS, "pscm_status", None)  # the module's lane-centering status (CAN FD 0x3CC); None on cars that don't send it
+    # the module's limit status: from the frame it is sent in, 0x417 on the modules that send it there (the car state's
+    # pscm_limit), else the status frame's (CAN FD, 0x3CC); None where the module reports none
+    limit = getattr(CS, "pscm_limit", None)  # the module's "at limit" status, from 0x417 where the car state reads it...
+    if limit is None and status is not None:  # ...otherwise from the status message
+      limit = status.limit  # (copy it over)
+    # its lane-centering status, for the log: the car state's pscm_lc_state where it is read (0x417 on those modules,
+    # 0x3CC on CAN FD), else the status frame's. The request rule below reads the status frame alone, as before
+    lc_state = getattr(CS, "pscm_lc_state", None)  # the module's lane-centering state, for the log; same fallback as above
+    if lc_state is None and status is not None:  # (status message's copy if the car state has none)
+      lc_state = status.state  # (copy it over)
+    curve = GAIN_CURVES.get(self.gain_curve)  # the gain curve table for this row's curve number
+    returns = getattr(CS, "steering_returns", None)  # the steering frames the panda echoed back since last time (path-angle rows track these)
+    if self.path_angle and curve is not None and returns is not None:  # only path-angle rows track the echoes (their curve is always known)
+      # the frames the panda returned since the last frame: where its ranges and last command really are
+      items = list(returns)  # grab the echoed frames...
+      del returns[:len(items)]  # ...and clear them from the shared list so they aren't counted twice
+      refused = self.ledger.refused  # how many refused frames the ledger had counted before
+      self.ledger.returned(items, curve)  # feed the echoes into the ledger
+      self.copies, self._sent, (self.last_curvature, self.last_path_angle) = self.ledger.now(curve)  # update our mirror of the panda's state from the ledger
+      # a refused frame, known at the next frame (not one later, as from the count): restart now
+      if self.ledger.refused > refused and self._requesting:  # the panda refused a new frame while we were steering...
+        self._restart = True  # ...so send one inactive frame next to resync
+    # decide whether to ask the module to steer (core/request.py): off / waiting / requesting / active / denied
+    state = request_state(CC.latActive, status, self.panda_lateral_allowed)
+    # driver's-turn latch: openpilot engaged, driver holding the wheel past 45 degrees long enough...
+    if self.human_turn.update(bool(CC.latActive), bool(CS.out.steeringPressed), float(CS.out.steeringAngleDeg)) \
+       and state in REQUEST_STATES:
+      state = RequestState.driver_turn  # ...then override the state to driver_turn (we send inactive frames until they let go)
+    requesting = state in REQUEST_STATES  # True = ask the module to steer this frame
+    restarting = requesting and self._restart  # the panda refused something last time and we would otherwise steer
+    if restarting:  # in that case...
+      # an inactive frame, so the panda and the controller both restart from zero
+      requesting = False  # ...send the inactive frame instead (one frame)
+    self._restart = False  # the restart has been used up
+    self._requesting = requesting  # remember whether we asked this frame
+    # quick engage on every engage, a restart's included: the first frame after an inactive one, on a row whose module
+    # takes it whole
+    # first active frame after an inactive one, on a module that takes a step change ("quick engage")
+    engaging = requesting and self._was_inactive and self.row.takes_frame_at_once
+    self._was_inactive = not requesting  # remember for next frame
+    request = float(CC.actuators.curvature)  # openpilot's curvature setpoint (1/m)
+    want_request = request  # the copy we will clamp
+    v_ego = max(CS.out.vEgoRaw, 1.0)  # speed, at least 1 m/s so we never divide by zero
+    self._v_ego = float(CS.out.vEgoRaw)  # raw speed for the log
+    lat_accel_limit = self._lat_accel_limit(v_ego)  # lateral acceleration ceiling for this speed
+
+    limited = False  # start: assume not clipped
+    gain = 0.  # start: no path angle gain
+    if requesting:  # ===== steering this frame =====
+      max_curvature = lat_accel_limit / (v_ego * v_ego)  # highest curvature allowed at this speed: a_lat = v^2 x curvature, so curvature = a_lat / v^2
+      want = _clip(want_request, -max_curvature, max_curvature) * CURVATURE_TO_CAN  # clamp the request to that, and convert to wire steps
+      curvature, path_angle, gain = self._path(want, v_ego, bool(CS.out.steeringPressed), engaging)  # split into curvature + path angle (see _path above)
+      # rows without path angle use comma's clamp to within a band around the measured curvature
+      # without path angle, comma's band around the measured curvature, where the host's car state carries the sample its
+      # panda measures on (the sunnypilot host: CarState.yaw_rate_meas, 0x077, and the speeds it can have used)
+      band = None if self.path_angle else curvature_band(getattr(CS, "yaw_rate_meas", None),
+                                                         getattr(CS, "yaw_rate_meas_speeds", None), float(CS.out.vEgoRaw))
+      # the window: the range of curvature/path angle the panda will accept this frame (its rate and jerk limits)
+      w = window(self.last_curvature, self.last_path_angle, CS.out.vEgoRaw, self.canfd, self.gain_curve,
+                 self.copies if self.path_angle else None, self.limit_table, self._sent if self.path_angle else None, band)
+      command = fit_path(curvature, path_angle, w, self.path_angle)  # fit our command into the window (clip if needed)
+      # store what we will send, and whether it had to be clipped
+      self.last_curvature, self.last_path_angle, limited = command.curvature, command.path_angle, command.limited
+      # the module's copy is where we asked, unless the window sent another whole step than the one asked for
+      self._curvature = curvature if abs(command.curvature - curvature) <= 0.5 else float(command.curvature)  # where the module's copy of curvature now is
+      ramp_type, precision = self.row.ramp_type, self.row.precision  # this row's ramp type and precision bits for the message
+    else:  # ===== not steering this frame: send the inactive frame =====
+      # The inactive frame: everything zero, as the panda requires. Its last command is zero from
+      # here, so the next ramp starts from zero on both sides. It carries the row's ramp type: the frame with request
+      # 0 sets how fast the module ramps its torque out after a disengage (confirmed). The
+      # restart frame after a refused frame carries 0, the type a module notices least for one frame (BA confirmed).
+      self.last_curvature = self.last_path_angle = 0  # zero both signals (what the panda requires on an inactive frame)
+      self._curvature = 0.  # our copy of the module's curvature is zero too
+      # ramp type: 0 on a restart frame, the row's own on a normal disengage; comfort precision
+      ramp_type, precision = (FALLBACK_RAMP_TYPE if restarting else self.row.ramp_type), FALLBACK_PRECISION
+      if self.path_angle:  # path-angle rows...
+        # the module's preview time recovers while it isn't steering too
+        self._preview(0., precision)  # ...still update the preview time
+
+    msgs = self._frame(requesting, ramp_type, precision, self.last_curvature, self.last_path_angle)  # build the CAN message for this frame
+    if self.path_angle and curve is not None:  # path-angle rows: record what we sent in the ledger (their curve is always known)
+      self.ledger.frame(msgs[0][1], self.last_curvature, self.last_path_angle, curve)  # (the frame's bytes and values)
+      self.copies, self._sent, _ = self.ledger.now(curve)  # refresh our mirror of the panda from it
+
+    # what the module is asked to steer for: curvature plus path angle in its own gain
+    # what the module is effectively asked to steer for (1/m): curvature + gain x path angle
+    commanded = (self.last_curvature + gain * self.last_path_angle) / CURVATURE_TO_CAN
+    # store this frame's results for the layer above
+    self.state, self.pscm_status, self.request, self.lat_accel_limit, self.limited = state, status, request, lat_accel_limit, limited
+    self.pscm_limit = None if limit is None else int(limit)  # (limit status as an integer, or None)
+    self.pscm_state = None if lc_state is None else int(lc_state)  # (lane-centering state as an integer, or None)
+    return msgs, commanded  # send the message(s) and report the commanded curvature
+
+  # build the actual CAN message
+  def _frame(self, request: bool, ramp_type: int, precision: int, curvature: int, path_angle: int) -> list:
+    """Ford's path message for one steering frame: LateralMotionControl on CAN, LateralMotionControl2 on CAN FD.
+    curvature and path_angle are wire steps in the controller's sign, both zero when request is False."""
+    # the wire's sign is the opposite of the controller's
+    wire_curvature = -curvature / CURVATURE_TO_CAN  # controller uses left-positive; the wire uses the opposite sign
+    wire_path_angle = -path_angle / PATH_ANGLE_TO_CAN  # same flip for path angle
+    if not self.canfd:  # older CAN cars: LateralMotionControl (0x3D3)
+      # (request, ramp type, precision, path offset = 0, path angle, curvature, curvature rate = 0)
+      return [fordcan_ext.create_lat_ctl_msg(self.packer, self.CAN, request, ramp_type, precision, 0., wire_path_angle,
+                                             wire_curvature, 0.)]
+    counter, self._counter = self._counter, (self._counter + 1) % 0x10  # CAN FD: use the counter, then step it 0..15
+    # CAN FD: LateralMotionControl2 (mode 1 = steer, 0 = inactive), same fields plus the counter
+    return [fordcan_ext.create_lat_ctl2_msg(self.packer, self.CAN, 1 if request else 0, ramp_type, precision,
+                                            0., wire_path_angle, wire_curvature, 0., counter)]

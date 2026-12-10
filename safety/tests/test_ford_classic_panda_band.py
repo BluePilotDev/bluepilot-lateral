@@ -23,16 +23,17 @@ from ....car.ford import fordcan
 from ....car.ford.interface import CarInterface
 from ....car.ford.values import CAR, CarControllerParams
 from ....car.vehicle_model import VehicleModel, calc_slip_factor
-from ...core.carcontroller_ext import BluePilotLateral, InputTracker, fitted_pinion_curvature
-from ...core.lateral_inputs import VehicleParamsView
-from ...core.values_ext import (
-  FordSafetyFlagsSP, FORD_PINION_FITTED_GEOMETRY, FORD_PINION_GEOMETRY_INDEX, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND,
+from ...classic.controller import ClassicLateral, InputTracker, fitted_pinion_curvature
+from ...classic.lateral_inputs import VehicleParamsView
+from ...core.values_ext import FordSafetyFlagsSP
+from ...classic.values import (
+  FORD_PINION_FITTED_GEOMETRY, FORD_PINION_GEOMETRY_INDEX, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND,
   PINION_SHADOW_BAND_MARGIN,
 )
-from .ford_bluepilot_common import (
+from .classic_common import (
   BPFordTestCase, CURVATURE_TO_CAN, CURVATURE_ERROR_MIN_SPEED, MAX_CURVATURE_ERROR_CAN_PINION, SMALL_ANGLE, pinion_geometry_table,
 )
-from .test_ford_bluepilot_pinion import pinion_param_sp
+from .test_ford_classic_pinion import pinion_param_sp
 
 EXPEDITION = "FORD_EXPEDITION_MK4"
 GEOMETRY = pinion_geometry_table()
@@ -67,7 +68,7 @@ class TestPandaBandGeometry(unittest.TestCase):
   def test_python_geometry_is_the_c_row(self):
     """With the pinion source on, a fitted platform's band is centered on its fitted row, and the C table holds that
     row, so the band the Python side computes is centered where the firmware's is. Every other platform, and the yaw
-    source, has no band. (The CarSpecs rows are checked against the C table in test_ford_bluepilot_pinion.py.)"""
+    source, has no band. (The CarSpecs rows are checked against the C table in test_ford_classic_pinion.py.)"""
     self.assertTrue(EXPEDITION in FORD_PINION_FITTED_GEOMETRY)
     for name, row in FORD_PINION_FITTED_GEOMETRY.items():
       with self.subTest(platform=name):
@@ -292,7 +293,7 @@ def strategy(pinion: bool = True, measured_units: float | None = MEASURED, platf
   """A platform's angle strategy (the Expedition's by default) with its fitted-row pinion measurement at
   measured_units for this wheel angle and speed (measure_at); measured_units None leaves the learned inputs unset."""
   CP = CarInterface.get_non_essential_params(platform)
-  bp = BluePilotLateral(CP, safety_param(platform, pinion), CANPacker("ford_lincoln_base_pt"), fordcan.CanBus(CP))
+  bp = ClassicLateral(CP, safety_param(platform, pinion), CANPacker("ford_lincoln_base_pt"), fordcan.CanBus(CP))
   bp.angle.update_angle_params(None)
   bp.angle.path_angle_blend_ratio = 0.0  # no model plan in these tests: the command is the request
   if measured_units is not None:

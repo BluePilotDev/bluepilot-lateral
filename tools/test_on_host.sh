@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BluePilot: run the library's tests on a sunnypilot/opendbc checkout (HOSTS.md, #63), in a temporary
+# BluePilot: run the library's tests, MISRA and the mutation run on a sunnypilot/opendbc checkout (HOSTS.md, #63), in a temporary
 # clone of it with this repo's library copied in and the hook patch applied. The host checkout itself
 # isn't touched. Uses this repo's Python environment; the working copy goes first on PYTHONPATH.
 # usage, in a ford-op/opendbc checkout: opendbc/bluepilot_lateral/tools/test_on_host.sh <sunnypilot/opendbc checkout> [base]
@@ -33,3 +33,7 @@ echo "== library tests"
 "$PY" -m unittest discover -s opendbc/bluepilot_lateral/tests -t .
 echo "== safety tests, as upstream's test.sh finds them (the BluePilot ones through the loader)"
 (cd opendbc/safety/tests && "$PY" -m unittest discover -s .)
+echo "== MISRA, upstream's test_misra.sh (the BluePilot headers come in through modes/ford.h)"
+bash opendbc/safety/tests/misra/test_misra.sh
+echo "== mutation run on the BluePilot safety headers (every mutant must be killed)"
+"$PY" opendbc/bluepilot_lateral/safety/tests/bluepilot_mutation.py

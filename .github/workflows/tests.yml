@@ -1,6 +1,7 @@
-# The library on sunnypilot/opendbc with ford-op/opendbc's hook patch, through the checks it runs on
-# it (spec: ford-op/bg-opendbc#83). Required on main as `./test.sh`, `safety` and `bluepilot-safety`:
-# keep the job names, and keep them running on every PR (a required check that doesn't run blocks the PR).
+# The library on sunnypilot/opendbc with ford-op/opendbc's hook patch, through the checks it runs on it.
+# Required on main as `./test.sh`, `safety` and `bluepilot-safety`; `simulations` runs the controller-versus-panda
+# simulations beside them. Keep the job names, and keep them running on every PR (a required check that doesn't run
+# blocks the PR).
 name: tests
 
 on:
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       base:
-        description: sunnypilot/opendbc ref to test on (default the upstream commit bp-opendbc contains)
+        description: sunnypilot/opendbc ref to test on (default the upstream commit the checked-out ford-op/opendbc branch is based on)
         required: false
 
 permissions:
@@ -43,6 +44,12 @@ jobs:
                 cc -fPIC -Wall -Wextra -Werror -nostdlib -fno-builtin -std=gnu11 -Wfatal-errors -Wno-pointer-to-int-cast -O0 $d \
                   -I . -c opendbc/safety/tests/libsafety/safety.c -o /tmp/safety.os
               done
+          # the real car controller against the compiled check (safety/tests/sim_*.py), which the safety suite skips:
+          # one test per process, one worker per CPU
+          - name: simulations
+            run: |
+              source setup.sh
+              unittest-parallel --level test --disable-process-pooling -j "$(nproc)" -s opendbc/bluepilot_lateral/safety/tests -t . -p 'sim_*.py'
     steps:
     - uses: actions/checkout@v7
       with:
@@ -50,7 +57,8 @@ jobs:
     - uses: actions/checkout@v7
       with:
         repository: ford-op/opendbc
-        ref: bp-opendbc
+        # back to bp-opendbc once ford-op/opendbc#87 (bp-opendbc's half of this library layout) merges
+        ref: bump/library-lateral-rework
         path: bg
         fetch-depth: 0  # the hook patch is a diff against the merge base with master
     - name: Host tree (upstream, hook patch, library)
