@@ -24,9 +24,17 @@ The safety headers are written against upstream opendbc's names. A host whose na
 | `BP_HOST_STATE` | `safety.bp` | none: old layout, stays on v0.2.4 |
 | `BP_HOST_LAT_ALLOWED()` | `(safety.controls_allowed \|\| safety.controls_allowed_lateral)` | `is_lat_active()` |
 | `BP_HOST_SPEED_MISMATCH_CHECK()` | `speed_mismatch_check(safety.vehicle_speed_2 ...)`. BluePilot's Ford car code on `bp-full` defines `ford_speed_mismatch_check()`, which also ends lateral-only engagement (MADS) on a mismatch; `bp-opendbc` keeps the default | `((void)0)`: IQ's `ford_rx_hook` runs it |
-| `BP_HOST_CURVATURE_BAND_LIMITS` | undefined: no band on any row. BluePilot's Ford car code on `bp-full` defines it as `FORD_STEERING_LIMITS`: it measures the curvature on 0x077, so the rows without path angle get comma's band there. `bp-opendbc` and StarPilot leave it undefined | undefined |
+| `BP_HOST_CURVATURE_BAND_LIMITS` | undefined: no band on any row. BluePilot's Ford car code on `bp-full` defines it as `FORD_STEERING_LIMITS`: it measures the curvature on 0x077, so the rows without path angle get comma's band there. `bp-opendbc` and StarPilot leave it undefined. The flag alone is not enough: see "Turning the band on" below | undefined |
 
 The limits struct needs only `max_curvature`, `curvature_to_can` and `frequency`.
+
+**Turning the band on.** comma's band around the measured curvature (firmware control, rows without path angle) needs three things from the host, all together, as BluePilot's Ford car code on `bp-full` has them:
+
+- `BP_HOST_CURVATURE_BAND_LIMITS` defined as a curvature limits struct that also has `max_curvature_error` and `curvature_error_min_speed` (`bp-full`: `FORD_STEERING_LIMITS`);
+- in its panda RX hook, the measured curvature (`BP_HOST_CURVATURE_STATE.meas`) taken from the brake module's compensated yaw rate on 0x077 (`BrakeSnData_3`, `VehYawComp_W_Actl`), divided by the newest speed sample, while firmware control or the stock check runs (not 0x091: the band would drift with the brake module's learned offset);
+- in its car state, `yaw_rate_meas` (that 0x077 sample, rad/s, the car's sign) and `yaw_rate_meas_speeds` (every speed the panda can have divided it by), which the controller keeps its command inside the band with (below).
+
+A host with the flag but not the other two has a panda that refuses frames the controller sends: the controller keeps no band without `yaw_rate_meas`, and the panda's band then sits on whatever its RX hook measures. A host without the flag (`bp-opendbc`) has no band on any row, and the controller keeps none.
 
 `BP_HOST_STATE` is the library's own safety state, a `FordBpSafetyState` (`safety/ford_state.h`). Upstream runs every safety hook on two copies of its state and compares them, so the host keeps one `FordBpSafetyState` in its per-copy state struct (upstream's `SafetyState`), and the library reads and writes it only through this macro.
 
