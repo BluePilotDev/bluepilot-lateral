@@ -183,6 +183,18 @@ class TestInitFordSafetyParamSp(unittest.TestCase):
     rl14 = ("RL14-14D003-AC", "SL34-14D007-ECD")
     self.assertEqual(self._param_sp(FIRMWARE, fingerprint=CAR.FORD_F_150_MK14, module=rl14), firmware_bits(12))
 
+  def test_a_row_whose_bound_the_panda_lacks_runs_bluepilots_own_lateral(self):
+    """A row naming a bound number past the panda's table (or past the field's 5 bits) is unusable, as a row kept on
+    the fallback: BluePilot's own lateral, never firmware control with another bound or none."""
+    import dataclasses
+    from unittest import mock
+    from ..core import strategy
+    for number in (len(module_tables.PANDA_BOUNDS) + 1, FordSafetyFlagsSP.BOUND_MAX + 1):
+      rows = tuple(dataclasses.replace(r, panda_bound=number) if r.panda_bound == 1 else r for r in strategy.STRATEGY_TABLE)
+      with self.subTest(number=number), mock.patch.object(strategy, "STRATEGY_TABLE", rows):
+        self.assertEqual(self._param_sp(FIRMWARE), CLASSIC)
+    self.assertEqual(self._param_sp(FIRMWARE), firmware_bits(1))  # the table as built: its bound
+
   def test_each_row_sends_its_bound(self):
     """Each row's bound number, and the curve and table the panda holds for it, written by hand; a row without one sends
     firmware control's bit alone, the fallback BluePilot's own lateral. The same on every host."""

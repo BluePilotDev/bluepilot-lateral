@@ -8,6 +8,7 @@
 # ---------------------------------
 from ...car import structs  # openpilot's message types
 from ..params.manifest import startup_value  # reads a setting as it was at car start
+from .module_tables import PANDA_BOUNDS  # the panda's bounds (safety/ford_bounds.h), numbered from 1
 from .strategy import FALLBACK_ROW, match_car  # the fallback row and the database lookup
 
 
@@ -84,12 +85,15 @@ def ford_lateral_flags(CP: structs.CarParams, params_dict: dict[str, str]) -> in
 # does firmware control steer this car?
 def firmware_row_matched(CP: structs.CarParams, params_dict: dict[str, str]) -> bool:
   """Firmware control steers this car: the setting is on and the steering module has a row of its own (not the
-  fallback). Call it after the firmware query (CP.carFw)."""
+  fallback) whose bound the panda has (0, none, or a number in its table). Call it after the firmware query (CP.carFw)."""
   if CP.brand != 'ford' or startup_value(params_dict, "disable_BP_lat_UI"):  # not a Ford, or BP lateral disabled: no
     return False  # (no)
   if not startup_value(params_dict, "FordPrefFirmwareLateral"):  # "Database Tuning" off: no
     return False  # (no)
-  return match_car(CP).plan is not FALLBACK_ROW  # yes only if the database has a real row for this module (not the fallback)
+  plan = match_car(CP).plan  # this module's row (or the fallback)
+  # yes only if the database has a real row for this module (not the fallback) and the panda has its bound, which fits
+  # the field: one it lacks would run the panda's check on another bound or none, so that row is unusable, as the fallback
+  return plan is not FALLBACK_ROW and 0 <= plan.panda_bound <= min(len(PANDA_BOUNDS), FordSafetyFlagsSP.BOUND_MAX)
 
 
 # ===== the one decision at car start: which bits to send the panda =====
@@ -108,6 +112,6 @@ def ford_safety_param(CP: structs.CarParams, params_dict: dict[str, str]) -> int
     return 0  # ...0: comma's stock controller and check
   if firmware_row_matched(CP, params_dict):  # Database Tuning on and the module has a row...
     plan = match_car(CP).plan  # ...take its row...
-    # ...bit 6 plus the row's bound number in bits 7-11
-    return FordSafetyFlagsSP.BP_FIRMWARE | ((plan.panda_bound & FordSafetyFlagsSP.BOUND_MAX) << FordSafetyFlagsSP.BP_BOUND_SHIFT)
+    # ...bit 6 plus the row's bound number in bits 7-11 (one the panda has: firmware_row_matched)
+    return FordSafetyFlagsSP.BP_FIRMWARE | (plan.panda_bound << FordSafetyFlagsSP.BP_BOUND_SHIFT)
   return classic_safety_param(CP, params_dict)  # otherwise: classic (bit 5 + pinion bits)
