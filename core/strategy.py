@@ -52,8 +52,10 @@ READ_DATA_BY_IDENTIFIER = 0x22  # the diagnostic service "read data by identifie
 
 # pull a part number out of a raw diagnostic answer
 def part_number(response: bytes | None) -> str:
-  """The part number in a read's answer, or "" for no answer or another format."""
-  match = _PART_NUMBER.search(response or b"")  # search the bytes for something shaped like a part number
+  """The part number a read answered, or "" for no answer or another format. The answer is the part number and its
+  zero padding (car/ford/fingerprints.py), nothing else: a longer part number (a character more on its suffix) is
+  another part, never a known one read short."""
+  match = _PART_NUMBER.fullmatch((response or b"").rstrip(b"\x00"))  # the whole answer, less its padding, is the part number
   return match.group().decode() if match else ""  # return it as text, or "" if none
 
 
