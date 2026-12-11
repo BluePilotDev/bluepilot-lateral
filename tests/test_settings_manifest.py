@@ -88,9 +88,11 @@ class TestSettingsManifest(unittest.TestCase):
         self.assertNotIn("restarts", s.description)
 
   def test_firmware_control_is_called_database_tuning(self):
-    """Users see FordPrefFirmwareLateral as "Database Tuning"; the key keeps its name, so a saved setting still applies."""
+    """Users see FordPrefFirmwareLateral as "Database Tuning (Alpha)", and its description opens with the same word;
+    the key keeps its name, so a saved setting still applies."""
     setting = next(s for s in SETTINGS if s.key == "FordPrefFirmwareLateral")
-    self.assertEqual(setting.label, "Database Tuning")
+    self.assertEqual(setting.label, "Database Tuning (Alpha)")
+    self.assertTrue(setting.description.startswith("Alpha. "))
     self.assertTrue("database" in setting.description)
     self.assertNotIn("table", setting.description)
 
