@@ -23,7 +23,7 @@ STARTUP, PER_FRAME, BOTH = "startup", "per-frame", "both"  # when a setting is r
 # what a startup setting's description says: car init reads it once, and the panda is told then, so a host lets it be
 # changed only while the car is off (offroad), on its own settings page and from sunnylink, and the change applies at
 # the next start
-CHANGE_APPLIES = "Change it with the car off: it applies the next time the car starts."
+CHANGE_APPLIES = "Offroad only: change it before the car is started. It applies at the next start."
 
 
 # one setting: its key, type, default, when it's read, and what the UI shows
