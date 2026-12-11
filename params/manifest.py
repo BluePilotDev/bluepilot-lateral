@@ -20,11 +20,10 @@ from dataclasses import dataclass  # fixed record types
 from typing import Literal  # "one of these words" type hint
 
 STARTUP, PER_FRAME, BOTH = "startup", "per-frame", "both"  # when a setting is read: at car start, every frame, or both
-# what a startup setting's description says: a host's settings page restarts openpilot when one changes (stock's
-# OnroadCycleRequested), so car init reads it again within seconds, and locks it while engaged; sunnylink can't restart
-# openpilot, so a change from there waits for the next start
-CHANGE_APPLIES = ("Applies within a few seconds, once openpilot restarts (from sunnylink: at the next start). " +
-                  "Can't be changed while engaged.")
+# what a startup setting's description says: car init reads it once, and the panda is told then, so a host lets it be
+# changed only while the car is off (offroad), on its own settings page and from sunnylink, and the change applies at
+# the next start
+CHANGE_APPLIES = "Offroad only: change it before the car is started. It applies at the next start."
 
 
 # one setting: its key, type, default, when it's read, and what the UI shows
@@ -109,8 +108,8 @@ _BY_KEY = {s.key: s for s in SETTINGS}  # key -> setting, for quick lookup
 
 # what a host publishes in CarControlSP.params every frame (BP_LATERAL_PARAMS in classic/values.py)
 PER_FRAME_KEYS = tuple(s.key for s in SETTINGS if s.read != STARTUP)
-# read once, at car start (the panda is told then): a host restarts openpilot when one changes (OnroadCycleRequested), so
-# car init reads it again within seconds, and locks it while engaged
+# read once, at car start (the panda is told then): a host lets one be changed only while the car is off, and the change
+# applies at the next start
 STARTUP_KEYS = tuple(s.key for s in SETTINGS if s.read == STARTUP)
 # what a host grays out while firmware control steers the car
 TUNING_KEYS = tuple(s.key for s in SETTINGS if s.tuning)

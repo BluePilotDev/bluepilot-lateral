@@ -76,8 +76,8 @@ class TestSettingsManifest(unittest.TestCase):
     self.assertNotIn("on by default", firmware.description.lower())
 
   def test_startup_keys_are_the_settings_read_at_car_init(self):
-    """A host restarts openpilot when one of these changes, so car init reads it again (the panda is told then), and
-    locks it while engaged; each one's description says so."""
+    """Car init reads these once (the panda is told then), so a host lets one be changed only while the car is off and
+    the change applies at the next start; each one's description says so, and none promises a restart."""
     from ..params.manifest import CHANGE_APPLIES, PER_FRAME_KEYS, STARTUP_KEYS
     self.assertEqual(set(STARTUP_KEYS), {"disable_BP_lat_UI", "FordPrefFirmwareLateral", "FordPrefSteerAngleCurvature"})
     self.assertEqual(set(STARTUP_KEYS) | set(PER_FRAME_KEYS), {s.key for s in SETTINGS})
@@ -85,7 +85,7 @@ class TestSettingsManifest(unittest.TestCase):
     for s in SETTINGS:
       with self.subTest(key=s.key):
         self.assertEqual(CHANGE_APPLIES in s.description, s.key in STARTUP_KEYS)
-        self.assertNotIn("next time the car starts", s.description)
+        self.assertNotIn("restarts", s.description)
 
   def test_firmware_control_is_called_database_tuning(self):
     """Users see FordPrefFirmwareLateral as "Database Tuning"; the key keeps its name, so a saved setting still applies."""
