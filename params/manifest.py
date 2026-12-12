@@ -47,9 +47,10 @@ SETTINGS: tuple[Setting, ...] = (
           "Steer with openpilot's stock Ford command instead of BluePilot's. " + CHANGE_APPLIES,
           tuning=False),
   # shown to users as "Database Tuning (Alpha)": the key keeps its first name, so a setting already saved still applies.
-  # Off by default: a car whose module has a row steers by that row from the next start after the driver turns it on
-  Setting("FordPrefFirmwareLateral", bool, False, STARTUP, "Database Tuning (Alpha)",
-          "Alpha. At each start, read the steering module's software and, when it is in BluePilot's database, " +
+  # On by default: a car whose module has a row steers by that row from its next start, and a car without one keeps
+  # BluePilot's own lateral. A stored "0" still wins over this default
+  Setting("FordPrefFirmwareLateral", bool, True, STARTUP, "Database Tuning (Alpha)",
+          "Alpha. On by default. At each start, read the steering module's software and, when it is in BluePilot's database, " +
           "steer with the tuning the database holds for that module. The BluePilot lateral tuning below is then not used. " +
           "Off, or when the module doesn't answer or isn't in the database: BluePilot's lateral with its tuning. " +
           CHANGE_APPLIES, tuning=False),

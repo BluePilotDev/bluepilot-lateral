@@ -6,7 +6,7 @@ BluePilot's Ford lateral control as a library an opendbc fork mounts at `opendbc
 
 Chosen once, at car start, from two settings and the steering module's row (`core/values_ext.ford_safety_param`); the panda is told then which of its checks to run. Users see the setting `FordPrefFirmwareLateral` as **"Database Tuning"** (the table of modules is "BluePilot's database" to them); this code calls what it turns on *firmware control*.
 
-| | "Database Tuning" off (the default) | on, the module has a row | on, no row (no answer, unknown, kept on the fallback) |
+| | "Database Tuning" off (a stored "0") | on (the default), the module has a row | on, no row (no answer, unknown, kept on the fallback) |
 |---|---|---|---|
 | steers | BluePilot's own lateral (`classic/`, bp-dev's) | firmware control (`core/`) | BluePilot's own lateral (`classic/`) |
 | tuning | all of BluePilot's lateral settings | none (a host grays them out) | all of BluePilot's lateral settings |
