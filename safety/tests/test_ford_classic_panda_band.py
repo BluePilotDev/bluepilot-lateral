@@ -430,10 +430,10 @@ class TestPandaBandInTheStrategy(unittest.TestCase):
 
 
 class TestShadowOfMeasurementOnEachPath(unittest.TestCase):
-  """Every path that publishes the measurement as shadow curvature (inactive, human turn, stall blip, pressed) goes
+  """Every path that publishes the measurement as shadow curvature (inactive, human turn, pressed) goes
   through get_shadow_of_measurement: with the fitted row and the two measurements 165 units apart it publishes the
   band's edge, not the measurement; 275 apart (no overlap) the measurement as it is. With the yaw source, or on a
-  platform without a fitted row, it is the plain measurement. These fail if any of the four call sites in
+  platform without a fitted row, it is the plain measurement. These fail if any of the three call sites in
   lateral_angle_ext.py goes back to get_current_curvature."""
   SPEED = 13.0
   F150 = "FORD_F_150_MK14"
@@ -447,8 +447,7 @@ class TestShadowOfMeasurementOnEachPath(unittest.TestCase):
       a.update_angle_strategy(SimpleNamespace(latActive=lat_active), CS, SimpleNamespace(curvature=0.0))
     return CS
 
-  # Each drives the strategy onto its path and returns that frame's CS. The stall blip and the press run at 5 deg of
-  # wheel: a hand-off blip fires only with the path angle under 0.1 rad.
+  # Each drives the strategy onto its path and returns that frame's CS.
   def _inactive(self, a, yaw):
     return self._run(a, 1, 60.0, yaw, lat_active=False)
 
@@ -457,20 +456,12 @@ class TestShadowOfMeasurementOnEachPath(unittest.TestCase):
     self.assertTrue(a.angle_human_turn_active)
     return CS
 
-  def _stall_blip(self, a, yaw):
-    self._run(a, 12, 5.0, yaw, pressed=True)          # 0.6 s of press, then the release earns the hand-off blip
-    CS = self._run(a, 1, 5.0, yaw)
-    self.assertTrue(a.angle_stall_blip_active)
-    return CS
-
   def _pressed(self, a, yaw):
     CS = self._run(a, 3, 5.0, yaw, pressed=True)
     self.assertFalse(a.angle_human_turn_active)
-    self.assertFalse(a.angle_stall_blip_active)
     return CS
 
-  PATHS = (("inactive", "_inactive", 60.0), ("human turn", "_human_turn", 60.0), ("stall blip", "_stall_blip", 5.0),
-           ("pressed", "_pressed", 5.0))
+  PATHS = (("inactive", "_inactive", 60.0), ("human turn", "_human_turn", 60.0), ("pressed", "_pressed", 5.0))
 
   @staticmethod
   def _panda_units(angle_deg: float) -> float:
