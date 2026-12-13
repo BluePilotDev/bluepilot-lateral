@@ -15,7 +15,7 @@ from ....car.ford.values import CAR
 from ...core import limits, strategy
 from ...tests import host
 from ...tests.harness import (
-  CORSAIR_2023, CURVATURE_ONLY, ESCAPE_2023, EXPLORER, FIRMWARE, decode, F150_2021, F150_2021_BA, F150_2024, F150_BC, F150_BC_BAJ, F150_BC_CB,
+  CORSAIR_2023, CURVATURE_ONLY, ESCAPE_2023, ESCAPE_2024_FA, EXPLORER, FIRMWARE, decode, F150_2021, F150_2021_BA, F150_2024, F150_BC, F150_BC_BAJ, F150_BC_CB,
   LIGHTNING, LX6C, MACHE_2021, MAVERICK, MUSTANG_2024, RANGER, UNKNOWN,
 )
 from ...core.values_ext import bound_of
@@ -40,6 +40,7 @@ SWITCHED_ON = (
   (CAR.FORD_F_150_MK14, F150_BC_BAJ, None),        # CAN FD, the 2021-23 F-150 on BC + BAJ: BA's curve, the fifth
   (CAR.FORD_ESCAPE_MK4_5, CORSAIR_2023, None),     # CAN FD, the 2023-24 Corsair on EA + CBD: its own curve, the eleventh
   (CAR.FORD_ESCAPE_MK4_5, ESCAPE_2023, None),      # CAN FD, the 2023 Escape on EA + ABC: the Mach-E 2021-22's curve, the eighth
+  (CAR.FORD_ESCAPE_MK4_5, ESCAPE_2024_FA, None),   # CAN FD, the 2024 Escape on FA + AAE (read off the car): the same curve
 )
 MACHE_2023 = ("LJ9C-14D003-FA", "LJ9C-14D007-VAA")
 # the accepted hard turn (an accepted risk, test_random_requests below): comma's 3.6 m/s^2 cap, the 150 ms the panda's measurement

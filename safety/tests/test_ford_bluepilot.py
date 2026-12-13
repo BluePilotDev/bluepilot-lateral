@@ -1400,6 +1400,7 @@ class TestFordBluePilotCurveLimit(unittest.TestCase):
     ("F-150 2021-23, level BC (BAJ)", 8, 3.5886, 3.5886),  # BA's bound: its curve, and no limit of its own (switch 0, confirmed)
     ("Corsair 2023-24", 15, 2.5999756, 0.0),  # its own table, equal to the Escape 2025's point for point (confirmed)
     ("Escape 2023-24", 11, 2.5999756, 0.0),  # the Mach-E 2021-22's bound: its preview and its table, equal point for point (confirmed)
+    ("Escape 2024, level FA", 11, 2.5999756, 0.0),  # the same bound: its data file read off the car, equal point for point (read, driven)
   )
 
   def test_each_row_caps_at_its_own_figure(self):

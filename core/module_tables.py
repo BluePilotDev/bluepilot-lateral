@@ -62,7 +62,9 @@ class ModuleLimit:
 class ModuleRow:
   """One row of the table (core/strategy.py builds STRATEGY_TABLE from ROWS): the exact pairs it is for, its
   module's numbers, and what they rest on. path_angle is the one switch: on only where the row's whole steering step
-  was confirmed against the module (path_angle_run says what was), with its preview and the T it starts at."""
+  was confirmed against the module (path_angle_run says what was), with its preview and the T it starts at. One row
+  is on without that, by the maintainers' decision: the Escape 2024, level FA, whose numbers were read off the car, equal a
+  confirmed row's in every number, and were then driven (its basis and path_angle_run say so)."""
   vehicle: str                       # the vehicles the row is for, for people
   pairs: tuple[tuple[str, str], ...] # (F188, F10A); '*': any data file (only with a named loan)
   level: str                         # 'full', 'curvature', 'fallback' or 'not_supported'
@@ -405,6 +407,29 @@ PREVIEW_ESCAPE_2023 = ModulePreview(
 )
 
 
+# Escape 2024 on PZ11-14D003-FA with PZ11-14D007-AAE. Added by hand, not by the generator: the numbers were read off
+# a 2024 Escape through the module's calibration channel on 2026-12-10 (the SHA-256 is of the data file's block
+# 0x3000-0x4CA0 as read). Every number equals the Mach-E 2021-22's and the Escape 2023-24's
+PREVIEW_ESCAPE_2024_FA = ModulePreview(
+  sources=(
+    Source('PZ11-14D003-FA', 'PZ11-14D007-AAE', '849a429d558ef0c9b2aa38098cdec3a862ff559f1f7e5539fe5db54d3cf93bad'),
+  ),
+  t_max=5.0,
+  t_min=3.5,
+  t_per_curvature=250.0,
+  t_precision=0.0,
+  t_rise=0.2,
+  t_fall=-2.0,
+  speeds_kph=(0.0, 15.0, 30.0, 60.0, 100.0, 130.0, 160.0, 220.0),
+  d_low=(30.0, 30.0, 30.0, 30.0, 60.0, 60.0, 60.0, 60.0),
+  d_high=(150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0, 150.0),
+  k2_distances=(10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 100.0, 150.0),
+  k2=(0.4, 0.2, 0.1333, 0.1, 0.08, 0.0667, 0.0571, 0.05, 0.04, 0.0266),
+  curvature_rate=0.003,
+  path_angle_rate=0.1,
+)
+
+
 # F-150 2021-23
 # worked example: the F-150 2021-23's own lateral acceleration limit
 LIMIT_F150_2021 = ModuleLimit(
@@ -597,6 +622,16 @@ LIMIT_ESCAPE_2023 = ModuleLimit(
 )
 
 
+# Escape 2024 on PZ11-14D003-FA with PZ11-14D007-AAE: added by hand, read off the car (see its preview above)
+LIMIT_ESCAPE_2024_FA = ModuleLimit(
+  sources=(
+    Source('PZ11-14D003-FA', 'PZ11-14D007-AAE', '849a429d558ef0c9b2aa38098cdec3a862ff559f1f7e5539fe5db54d3cf93bad'),
+  ),
+  speeds_kph=(0.0, 15.0, 30.0, 60.0, 100.0, 130.0, 160.0, 220.0),
+  lat_accel=(2.5999756, 2.5999756, 2.5999756, 2.5999756, 2.5999756, 2.5999756, 1.1999512, 0.0),
+)
+
+
 # fallback curve speed: the lowest of every limit above
 LIMIT_FALLBACK_CURVE_SPEED = ModuleLimit(
   sources=(
@@ -647,6 +682,7 @@ LIMIT_FALLBACK_CURVE_SPEED = ModuleLimit(
     Source('PR3C-14D003-AD', 'PR3C-14D007-EF', '4fa87449589a5a7bf299ad716d13ec4e056a9c09930f5c4a63385cbacd60d0fe'),
     Source('PZ11-14D003-EA', 'PZ11-14D007-CBD', '33649bc345417fb447bd1c02af1ca77e0942fa93dce7c06768c6c15ce4791212'),
     Source('PZ11-14D003-EA', 'PZ11-14D007-ABC', 'fd0951c27ac5eba32615354c360934e71148e7176bd4eb7d481a88d9deed87c5'),
+    Source('PZ11-14D003-FA', 'PZ11-14D007-AAE', '849a429d558ef0c9b2aa38098cdec3a862ff559f1f7e5539fe5db54d3cf93bad'),
   ),
   speeds_kph=(0.0, 7.0, 15.0, 18.0, 30.0, 60.0, 100.0, 130.0, 160.0, 200.0, 220.0),
   lat_accel=(2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 1.75, 1.1999512, 0.39998373, 0.0),
@@ -1049,6 +1085,19 @@ ROWS = (
     panda_curve=8, ramp_type=0,
     lent='', panda_limit=3, panda_bound=11,
   ),
+  ModuleRow(  # added by hand, not by the generator. The numbers are the module's own data file, read off the car; the
+    # module's program is not held, so nothing here was confirmed against it. On by the maintainers' decision after a drive
+    vehicle='Escape 2024, level FA', level='full', note='PZ11-14D003-FA',
+    pairs=(
+      ('PZ11-14D003-FA', 'PZ11-14D007-AAE'),
+    ),
+    preview=PREVIEW_ESCAPE_2024_FA, limit=LIMIT_ESCAPE_2024_FA, t_start=3.5,
+    evidence='read',
+    basis='FA with AAE: data file read off the car; preview and limit equal the Mach-E 2021-22 in every number; driven',
+    path_angle=True, path_angle_run='not confirmed against the module; read off the car and driven 20 minutes up to 75 mph',
+    panda_curve=8, ramp_type=0,
+    lent='', panda_limit=3, panda_bound=11,
+  ),
 )
 
 # The panda's lateral acceleration tables on CAN FD, by the index car init sends it (ModuleRow.panda_limit, 1-based):
@@ -1126,7 +1175,8 @@ PANDA_CURVES_MARGIN_BASIS = (
   (('F-150 2021-23, level BA', 1.0000002, None), ('F-150 2021-23, level BC (BAJ)', 1.0000002, None),),
   (('Ranger 2024-25', 1.0000002, None),),
   (('Mustang 2024', 1.0000002, None),),
-  (('Mustang Mach-E 2021-22', 1.0026, None), ('Escape 2023-24', 1.0015, None),),
+  (('Mustang Mach-E 2021-22', 1.0026, None), ('Escape 2023-24', 1.0015, None),
+   ('Escape 2024, level FA', 1.0026, None),),  # FA's ratio is not measured: taken as the curve's worst
   (('F-150 2024-26', 1.0079, None),),
   (('F-150 2021-23, level BC (CB)', 1.0000002, None),),
   (('Corsair 2023-24', 1.0044, None),),
