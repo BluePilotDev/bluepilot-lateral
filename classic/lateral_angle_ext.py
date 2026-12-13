@@ -542,26 +542,31 @@ class LateralAngleExt:
     path_angle = path_angle_calc  # the path angle to send (before limits)
 
     # PSCM authority limit clamp.
-    # On CANFD Fords in angle mode, LatCtlLim_D_Stat does not fire, so _pscm_lim stays 0.
     # _in_hard_sat (computed above) combines _pscm_lim >= 2 with _dbc_sat (path_angle near ±0.5 rad limit).
-    # LimitClose (_pscm_lim >= 1 only): block magnitude increases — exit-biased blend provides unwind.
-    # Hard saturation (_in_hard_sat): block increases AND rate-limit decreases to _PSCM_SAT_UNWIND_RATE.
+    # LimitClose (_pscm_lim >= 1 only): block same-sign magnitude increases — exit-biased blend provides unwind.
+    # Hard saturation (_in_hard_sat): block same-sign increases AND rate-limit decreases to _PSCM_SAT_UNWIND_RATE.
     #   Without the decrease cap, model+planner drop path_angle at ~0.36 rad/s at a sharp apex,
     #   driving desired steering 30°+ ahead of actual while the PSCM is pinned, causing a snap when released.
-    if _in_hard_sat:  # PSCM at its hard limit (or path angle near end of range):
-      _last = self.shared.path_angle_last  # last path angle
-      _last_mag = abs(_last)  # its size
-      _curr_mag = abs(path_angle)  # new size
-      # growing: hold the last value
-      if _curr_mag > _last_mag:  # magnitude growing — block
-        path_angle = _last  # (hold)
-      # shrinking faster than 0.02 rad per frame: limit the shrink
-      elif _last_mag - _curr_mag > _PSCM_SAT_UNWIND_RATE:  # decreasing too fast — rate-limit
-        _limited_mag = _last_mag - _PSCM_SAT_UNWIND_RATE  # new size = last size - 0.02
-        path_angle = float(_limited_mag if _last >= 0 else -_limited_mag)  # keep the sign
-    # PSCM close to its limit: don't let path angle grow
-    elif _pscm_lim >= 1:  # LimitClose (F150/non-angle-mode only): block increases only
-      path_angle = float(clip(path_angle, -abs(self.shared.path_angle_last), abs(self.shared.path_angle_last)))  # clamp to last size
+    # Guard against pinning at 0.0 (when path_angle_last == 0.0) or holding an old sign when demand reverses.
+    _last = self.shared.path_angle_last  # last path angle
+    _last_mag = abs(_last)  # its size
+    _same_sign = (path_angle * _last) > 0.0
+    if _in_hard_sat and _last_mag > 0.0:  # PSCM at its hard limit (or path angle near end of range):
+      if _same_sign:
+        _curr_mag = abs(path_angle)  # new size
+        # growing: hold the last value
+        if _curr_mag > _last_mag:  # magnitude growing — block
+          path_angle = _last  # (hold)
+        # shrinking faster than 0.02 rad per frame: limit the shrink
+        elif _last_mag - _curr_mag > _PSCM_SAT_UNWIND_RATE:  # decreasing too fast — rate-limit
+          _limited_mag = _last_mag - _PSCM_SAT_UNWIND_RATE  # new size = last size - 0.02
+          path_angle = float(_limited_mag if _last >= 0 else -_limited_mag)  # keep the sign
+      elif _last_mag > _PSCM_SAT_UNWIND_RATE:  # opposite sign while pinned: unwind smoothly toward 0
+        _limited_mag = _last_mag - _PSCM_SAT_UNWIND_RATE
+        path_angle = float(_limited_mag if _last >= 0 else -_limited_mag)
+    # PSCM close to its limit: don't let same-sign path angle grow deeper into an existing turn
+    elif _pscm_lim >= 1 and _same_sign:  # LimitClose: block same-sign increases only
+      path_angle = float(clip(path_angle, -_last_mag, _last_mag))  # clamp to last size
 
     path_angle = min(PATH_ANGLE_LIMIT, max(-PATH_ANGLE_LIMIT, path_angle))  # clamp to +/- 0.5 rad
 
