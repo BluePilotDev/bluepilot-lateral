@@ -73,7 +73,7 @@ class TestSettingsManifest(unittest.TestCase):
     self.assertIs(startup_value({}, "FordPrefFirmwareLateral"), True)  # on by default
     self.assertIs(startup_value({"FordPrefFirmwareLateral": "0"}, "FordPrefFirmwareLateral"), False)  # a stored off wins
     firmware = next(s for s in SETTINGS if s.key == "FordPrefFirmwareLateral")
-    self.assertIn("on by default", firmware.description.lower())
+    self.assertTrue("on by default" in firmware.description.lower())
 
   def test_startup_keys_are_the_settings_read_at_car_init(self):
     """Car init reads these once (the panda is told then), so a host lets one be changed only while the car is off and
