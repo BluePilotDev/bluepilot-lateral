@@ -153,12 +153,14 @@ class TestInitFordSafetyParamSp(unittest.TestCase):
       self.assertEqual(self._param_sp({**FIRMWARE, "disable_BP_lat_UI": v}), on)
       self.assertEqual(self._param_sp({**FIRMWARE_OFF, "disable_BP_lat_UI": v}), CLASSIC)
 
-  def test_firmware_control_is_off_by_default(self):
-    """A fresh device (nothing stored), or a value that can't be read: "Database Tuning" is off (its default), so a
-    module with a row keeps BluePilot's own lateral until the driver turns the setting on."""
+  def test_firmware_control_is_on_by_default(self):
+    """A fresh device (nothing stored), or a value that can't be read: "Database Tuning" is on (its default), so a
+    module with a row steers by that row, and a module without one keeps BluePilot's own lateral."""
     for v in (None, "", "maybe"):
       params = {} if v is None else {"FordPrefFirmwareLateral": v}
-      self.assertEqual(self._param_sp(params), CLASSIC)
+      with self.subTest(value=v):
+        self.assertEqual(self._param_sp(params), firmware_bits(1))
+        self.assertEqual(self._param_sp(params, module=UNKNOWN), CLASSIC)
 
   def test_a_stored_off_keeps_bluepilots_own_lateral(self):
     """A driver who switched "Database Tuning" off keeps it off: BluePilot's own lateral on every Ford, a row's module
