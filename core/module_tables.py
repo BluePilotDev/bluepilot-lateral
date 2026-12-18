@@ -405,8 +405,9 @@ PREVIEW_ESCAPE_2023 = ModulePreview(
 )
 
 
-# Added by hand, not by the generator (which needs this pair, or a regeneration drops it): Super Duty 2025-26 on PC3C-14D003-BH with PC3C-14D007-UD. The tables are
-# read from the data file's block 0x801B8000 (the SHA-256 is that block's); the preview time numbers are the ones
+# Added by hand, not by the generator (which needs this pair, or a regeneration drops it): Super Duty 2025-26 on
+# PC3C-14D003-BH with PC3C-14D007-UD. The tables are read from the data file's block 0x801B8000 (the SHA-256 is that
+# block's); the preview time numbers are the ones
 # confirmed against the module (T 5 s, floor 3 s, 100 s per 1/m, no precision term, rates 0.003 and 0.1)
 PREVIEW_SUPER_DUTY_2025 = ModulePreview(
   sources=(

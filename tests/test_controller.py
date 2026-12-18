@@ -221,7 +221,9 @@ class TestCommand(unittest.TestCase):
             "Ranger 2024-25": CAR.FORD_RANGER_MK2, "Maverick 2022-24": CAR.FORD_MAVERICK_MK1,
             "Corsair, Escape and Bronco Sport 2020-22": CAR.FORD_ESCAPE_MK4, "Mustang Mach-E 2021-22": CAR.FORD_MUSTANG_MACH_E_MK1,
             "Aviator 2020-24": CAR.FORD_EXPLORER_MK6, "Corsair 2023-24": CAR.FORD_ESCAPE_MK4_5,
-            "Escape 2023-24": CAR.FORD_ESCAPE_MK4_5, "Super Duty 2025-26": CAR.FORD_F_SUPER_DUTY_MK5}
+            "Escape 2023-24": CAR.FORD_ESCAPE_MK4_5,
+            # the Super Duty's platform is BluePilot's (FORD_HOST_ONLY_PLATFORMS): on a host without it, the F-150's
+            "Super Duty 2025-26": getattr(CAR, "FORD_F_SUPER_DUTY_MK5", CAR.FORD_F_150_MK14)}
     on = []
     for row in strategy.STRATEGY_TABLE:
       strategy_pn, data_file = row.modules[0]
