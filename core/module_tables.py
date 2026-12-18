@@ -165,6 +165,7 @@ PREVIEW_RANGER = ModulePreview(
   sources=(
     Source('RB3C-14D003-AA', 'RB3C-14D007-ECC', 'd03fcf939074f3ce1bd49541d7a2e9412c217fe9f2e38277618452da1ca5229c'),
     Source('RB3C-14D003-AA', 'RB3C-14D007-EEC', '8f49c72374d5612015404235f70fc0e4d899398dba19ebb01ea826c6fd38fde3'),
+    Source('RB3C-14D003-AA', 'RB3C-14D007-EEB', 'd3b7f403af72f98797b9745e6c83f5cf24e9e31ca34d18924cdbeade1ab07088'),
   ),
   t_max=5.0,
   t_min=3.0,
@@ -550,6 +551,7 @@ LIMIT_RANGER = ModuleLimit(
   sources=(
     Source('RB3C-14D003-AA', 'RB3C-14D007-ECC', 'd03fcf939074f3ce1bd49541d7a2e9412c217fe9f2e38277618452da1ca5229c'),
     Source('RB3C-14D003-AA', 'RB3C-14D007-EEC', '8f49c72374d5612015404235f70fc0e4d899398dba19ebb01ea826c6fd38fde3'),
+    Source('RB3C-14D003-AA', 'RB3C-14D007-EEB', 'd3b7f403af72f98797b9745e6c83f5cf24e9e31ca34d18924cdbeade1ab07088'),
   ),
   speeds_kph=(0.0, 18.0, 30.0, 60.0, 100.0, 130.0, 160.0, 200.0),
   lat_accel=(2.6999512, 2.6999512, 2.6999512, 2.6999512, 2.6999512, 2.6999512, 2.6999512, 2.6999512),
@@ -642,6 +644,7 @@ LIMIT_FALLBACK_CURVE_SPEED = ModuleLimit(
     Source('PZ11-14D003-FC', 'PZ11-14D007-EAD', 'eb9b3f5dff471d3391ded30c90b305eed80a17202f307039269a600912de3224'),
     Source('RB3C-14D003-AA', 'RB3C-14D007-ECC', 'd03fcf939074f3ce1bd49541d7a2e9412c217fe9f2e38277618452da1ca5229c'),
     Source('RB3C-14D003-AA', 'RB3C-14D007-EEC', '8f49c72374d5612015404235f70fc0e4d899398dba19ebb01ea826c6fd38fde3'),
+    Source('RB3C-14D003-AA', 'RB3C-14D007-EEB', 'd3b7f403af72f98797b9745e6c83f5cf24e9e31ca34d18924cdbeade1ab07088'),
     Source('NZ6C-14D003-AL', 'NZ6C-14D007-ABD', '1697d092d4a6da7bd261bd8295389b0d0dc590896c2b1f7784cb9bf7929d019b'),
     Source('PR3C-14D003-AD', 'PR3C-14D007-BF', 'ab6d1239389cae8bbecbdef1f275cd958247638c4b7f7a0ad6c5b5df8b23d5eb'),
     Source('PR3C-14D003-AD', 'PR3C-14D007-EF', '4fa87449589a5a7bf299ad716d13ec4e056a9c09930f5c4a63385cbacd60d0fe'),
@@ -811,6 +814,9 @@ ROWS = (
     pairs=(
       ('RB3C-14D003-AA', 'RB3C-14D007-ECC'),
       ('RB3C-14D003-AA', 'RB3C-14D007-EEC'),
+      # EEB: added by hand (the generator needs it, or a regeneration drops it). Read off a 2024 Ranger Raptor: its
+      # lane-centering parameters are EEC's byte for byte; three hands-on detector values differ (read, not run)
+      ('RB3C-14D003-AA', 'RB3C-14D007-EEB'),
     ),
     preview=PREVIEW_RANGER, limit=LIMIT_RANGER, t_start=5.0,
     evidence='confirmed',
