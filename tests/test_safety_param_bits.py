@@ -47,6 +47,7 @@ REGISTERED = (
   (None, "LIMIT_EXPLORER_2025"),                    # 13: Explorer 2025, Explorer 2026 (equal point for point)
   ("PREVIEW_F150_2021_BC_CB", "comma's cap"),       # 14: F-150 2021-23, level BC (CB)
   ("PREVIEW_CORSAIR_2023", "LIMIT_ESCAPE_2025"),    # 15: Corsair 2023-24 (its own table equals the Escape 2025's)
+  ("PREVIEW_SUPER_DUTY_2025", "comma's cap"),       # 16: Super Duty 2025-26
 )
 
 
