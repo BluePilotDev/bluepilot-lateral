@@ -296,6 +296,55 @@ class TestClassicBehindThePanda(unittest.TestCase):
         finally:
           sim.close()
 
+  def _refuse_next_by_path_angle(self, sim):
+    """The next steering frame carries a path angle outside the panda's curvature-mode range (0.25 rad): its path angle
+    check refuses it, and its curvature reference stays at that frame's curvature, not zero."""
+    curv = sim.CI.CC.bp.classic.curv
+    update = curv.update
+
+    def once(*args, **kwargs):
+      curv.update = update
+      return update(*args, **kwargs)._replace(path_angle=0.45)
+    curv.update = once
+
+  def test_a_frame_refused_by_another_check_costs_two_frames(self):
+    """A frame refused by the path angle check: the restart's first frame is refused too (the panda's reference was that
+    frame's curvature), the restart once more from zero is accepted, and within SETTLE_FRAMES the command is at its
+    target."""
+    for v in (14., 20., 30.):
+      with self.subTest(v=v):
+        sim = _sim(CAR.FORD_F_150_MK14, F150_2021, params=dict(FIRMWARE_OFF), published=dict(PROFILE), path_angle=None)
+        try:
+          curvature = 1.5 / v ** 2
+          self._steer_into_the_curve(sim, v, curvature)
+          self._refuse_next_by_path_angle(sim)
+          frames, commands = self._drive(sim, v, curvature, 300)
+          self.assertEqual([i for i, f in enumerate(frames) if not f.accepted], [0, 1])
+          self._assert_settles(sim, v, curvature, commands[2:])
+        finally:
+          sim.close()
+
+  def test_no_third_restart_in_a_row(self):
+    """The frame of the second restart in a row refused as well: no third restart, the controller carries on from its
+    own last command and the panda refuses it (as before #8) until the holdoff ends."""
+    v = 20.
+    curvature = 1.5 / v ** 2
+    steps = round(STEER_DT / DT_CTRL)  # 10 ms steps per steering frame
+    sim = _sim(CAR.FORD_F_150_MK14, F150_2021, params=dict(FIRMWARE_OFF), published=dict(PROFILE), path_angle=None)
+    try:
+      self._steer_into_the_curve(sim, v, curvature)
+      self._refuse_next_by_path_angle(sim)
+      frames, commands = self._drive(sim, v, curvature, 2 * steps)  # the refused frame and the first restart's
+      sim.refuse_next_steering = True  # the second restart's frame
+      more_frames, more_commands = self._drive(sim, v, curvature, 2 * steps)
+      frames, commands = frames + more_frames, commands + more_commands
+      first = interp(v, *BP_ANGLE_LIMITS.ANGLE_RATE_LIMIT_DOWN) * CURVATURE_TO_CAN + 1
+      self.assertEqual([f.accepted for f in frames], [False, False, False, False])
+      self.assertLessEqual(commands[2], first)  # the second restart
+      self.assertGreater(commands[3], first)  # no third: the ramp goes on from the second restart's frame
+    finally:
+      sim.close()
+
   def test_no_restart_without_the_car_states_count(self):
     """On a host whose car state doesn't count the refused steering frames, classic never restarts: the panda's own
     count (LateralInputs.safetyTxBlocked) also counts other messages it refused, such as a cancel press, and a cancel

@@ -54,9 +54,10 @@ PSCM_LIMIT_DWELL = 0.3  # s
 # as a count of steering frames (7)
 PSCM_LIMIT_DWELL_FRAMES = int(round(PSCM_LIMIT_DWELL / STEER_DT)) + 1  # the first frame that sees it, and 0.3 s on
 
-# After classic/ restarts from zero on a refused steering frame, further refusals are left alone for this long (#8): a
-# disagreement that keeps coming back (the controller's and the panda's measured curvature apart) is then refused as
-# before #8, long enough for the car's own alert, instead of an endless drop to zero and ramp back with no alert
+# After classic/ restarts from zero on a refused steering frame, further refusals are left alone for this long (#8), but for
+# the restart's own first frame (step_lateral): a disagreement that keeps coming back (the controller's and the panda's
+# measured curvature apart) is then refused as before #8, long enough for the car's own alert, instead of an endless drop
+# to zero and ramp back with no alert
 CLASSIC_RESTART_HOLDOFF = 1.0  # s
 CLASSIC_RESTART_HOLDOFF_FRAMES = int(round(CLASSIC_RESTART_HOLDOFF / STEER_DT))  # as steering frames (20)
 
@@ -84,6 +85,7 @@ class BluePilotLateral(PathController):
     # steering frames in a row at the module's torque limit
     self._limit_frames = 0  # steering frames in a row with the module at its torque limit while we asked
     self._classic_holdoff = 0  # classic/'s steering frames left in which a refusal doesn't restart it (CLASSIC_RESTART_HOLDOFF)
+    self._classic_retry = False  # this steering frame may restart once more: the last one was a first restart's
     # what is known at car start: who steers, at which level and why. A host records it before the
     # first steering frame, and on the stock path it is all there is to say.
     identity = self.match.identity  # the module's part numbers as read at start
@@ -146,11 +148,13 @@ class BluePilotLateral(PathController):
       # (LateralInputs.safetyTxBlocked, which update() reads without it) also counts other refused messages, such as a
       # cancel press, which leave its curvature reference as it was. A restart set from it is dropped here.
       # When the panda's curvature check refuses a frame its reference goes to zero (inactive_curvature_is_zero) and the
-      # ramp up from zero is accepted from its first frame. A frame refused by another check (the path angle or path
-      # offset range or rate checks) leaves the reference at the refused frame's curvature: the restart's first frame is
-      # then refused too, which zeroes it, and the frames after are refused until the holdoff ends.
-      restart = self._restart and blocked is not None and self._classic_holdoff == 0  # a new refusal, outside the holdoff
+      # ramp up from zero is accepted from its first frame: one refused frame. A frame refused by another check (the path
+      # angle or path offset range or rate checks) leaves the reference at the refused frame's curvature: the restart's
+      # first frame is then refused too, which zeroes it, and classic restarts once more from zero, outside the holdoff:
+      # two refused frames. That second restart has no such exception: a refusal after it waits out the holdoff.
+      restart = self._restart and blocked is not None and (self._classic_holdoff == 0 or self._classic_retry)  # restart now?
       self._restart = False  # used, or dropped
+      self._classic_retry = restart and not self._classic_retry  # a first restart: its own frame may restart once more
       self._classic_holdoff = CLASSIC_RESTART_HOLDOFF_FRAMES if restart else max(self._classic_holdoff - 1, 0)  # start or count down
       if restart:  # restarting...
         last = 0.  # ...classic ramps up from zero, as the panda does
