@@ -86,6 +86,7 @@ class TestStrategyTable(unittest.TestCase):
                                               ("RL14-14D003-AC", "SL34-14D007-EED", "SL34-14D007-ECD"),
                                               ("ML3V-14D003-BD", "ML34-14D007-EAL", "ML34-14D007-EDL"),
                                               ("ML3V-14D003-BD", "ML34-14D007-BGL", "ML34-14D007-BDL"),
+                                              ("ML3V-14D003-BD", "ML34-14D007-ECL", "ML34-14D007-EDL"),
                                               ("RB3C-14D003-AA", "RB3C-14D007-EEC", "RB3C-14D007-ECC"),
                                               ("LJ9C-14D003-FA", "LJ9C-14D007-VAA", "LJ9C-14D007-VDA"),
                                               ("SJ9C-14D003-BA", "SJ9C-14D007-CBA", "SJ9C-14D007-CAA"),
