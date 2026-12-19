@@ -408,6 +408,30 @@ PREVIEW_ESCAPE_2023 = ModulePreview(
 )
 
 
+# Added by hand, not by the generator (which needs this pair, or a regeneration drops it): Super Duty 2025-26 on
+# PC3C-14D003-BH with PC3C-14D007-UD. The tables are read from the data file's block 0x801B8000 (the SHA-256 is that
+# block's); the preview time numbers are the ones
+# confirmed against the module (T 5 s, floor 3 s, 100 s per 1/m, no precision term, rates 0.003 and 0.1)
+PREVIEW_SUPER_DUTY_2025 = ModulePreview(
+  sources=(
+    Source('PC3C-14D003-BH', 'PC3C-14D007-UD', '8076a9a5192e539ea8e58fa1479fdcfd5d915c0b6f2f796a90356c2c1d4e3169'),
+  ),
+  t_max=5.0,
+  t_min=3.0,
+  t_per_curvature=100.0,
+  t_precision=0.0,
+  t_rise=0.2,
+  t_fall=-2.0,
+  speeds_kph=(0.0, 18.0, 30.0, 60.0, 100.0, 130.0, 160.0, 200.0),
+  d_low=(33.0, 33.0, 66.0, 66.666664, 111.111115, 144.44444, 177.77777, 222.22223),
+  d_high=(120.0, 130.0, 140.0, 150.0, 160.0, 190.0, 200.0, 220.0),
+  k2_distances=(10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 100.0, 150.0),
+  k2=(0.4409, 0.2205, 0.147, 0.1102, 0.0882, 0.0735, 0.063, 0.0551, 0.0441, 0.0294),
+  curvature_rate=0.003,
+  path_angle_rate=0.1,
+)
+
+
 # Escape 2024 on PZ11-14D003-FA with PZ11-14D007-AAE. Added by hand, not by the generator: the numbers were read off
 # a 2024 Escape through the module's calibration channel on 2026-12-10 (the SHA-256 is of the data file's block
 # 0x3000-0x4CA0 as read). Every number equals the Mach-E 2021-22's and the Escape 2023-24's
@@ -951,16 +975,18 @@ ROWS = (
     lent='', panda_limit=0, panda_bound=0,
   ),
   ModuleRow(
-    vehicle='Super Duty 2025', level='fallback', note='PC3C-14D003-BH',
+    # was level 'fallback' with no preview, because no row had been built. Added by hand: its own
+    # gain curve (the twelfth), no limit of its own (confirmed), so comma's cap (table 4), bound 16
+    vehicle='Super Duty 2025-26', level='full', note='PC3C-14D003-BH',
     pairs=(
       ('PC3C-14D003-BH', 'PC3C-14D007-UD'),
     ),
-    preview=None, limit=None, t_start=None,
+    preview=PREVIEW_SUPER_DUTY_2025, limit=None, t_start=3.0,
     evidence='confirmed',
     basis='PC3C-BH with UD: it steers as BG does, confirmed against the module',
-    path_angle=False, path_angle_run='',
-    panda_curve=0, ramp_type=0,
-    lent='', panda_limit=0, panda_bound=0,
+    path_angle=True, path_angle_run='path law, K2, rates, start-up and release confirmed against the module; driven on a 2026 Super Duty',
+    panda_curve=12, ramp_type=0,
+    lent='', panda_limit=4, panda_bound=16,
   ),
   ModuleRow(
     vehicle='Aviator 2020-24', level='full', note='M1MC-14D003-AC, P1MC-14D003-AA',
@@ -1135,6 +1161,7 @@ PANDA_BOUNDS = (
   (0, 8),  # 13: no curve, LIMIT_EXPLORER_2025
   (10, 4),  # 14: PREVIEW_F150_2021_BC_CB, comma's cap
   (11, 3),  # 15: PREVIEW_CORSAIR_2023, LIMIT_ESCAPE_2025
+  (12, 4),  # 16: PREVIEW_SUPER_DUTY_2025, comma's cap
 )
 
 # The strategies whose module sends its lane-centering status on 0x417 (TrailerAid_Data2) byte 2 (bits 2-4 the
@@ -1162,15 +1189,16 @@ PANDA_CURVES = (
   PREVIEW_F150_2024,
   PREVIEW_F150_2021_BC_CB,
   PREVIEW_CORSAIR_2023,
+  PREVIEW_SUPER_DUTY_2025,
 )
-PANDA_CURVES_T_START = (2.0, 0.0, 5.0, 5.0, 5.0, 5.0, 5.0, 3.5, 2.1, 5.0, 3.0)  # each curve's preview time at power-up, s
+PANDA_CURVES_T_START = (2.0, 0.0, 5.0, 5.0, 5.0, 5.0, 5.0, 3.5, 2.1, 5.0, 3.0, 3.0)  # each curve's preview time at power-up, s
 # and each one's gain margin: the least that covers every row on it, its module's gain over the table's and its
 # speed under the panda's (PANDA_CURVES_MARGIN_BASIS below), rounded up to the hundredth
-PANDA_CURVES_MARGIN = (1.1, 1.01, 1.09, 1.1, 1.1, 1.08, 1.12, 1.1, 1.13, 1.13, 1.13)  # each curve's safety margin on the gain
+PANDA_CURVES_MARGIN = (1.1, 1.01, 1.09, 1.1, 1.1, 1.08, 1.12, 1.1, 1.13, 1.13, 1.13, 1.12)  # each curve's safety margin on the gain
 # and the most curvature signal it lets through, 1/m: where the module's preview distance steps as its preview time
 # falls past a point (its lower distance above its upper), the signal is held so its T never gets there (the
 # module's preview distance step); 1.0: none of its own
-PANDA_CURVES_CURVATURE_MAX = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.004044, 1.0)
+PANDA_CURVES_CURVATURE_MAX = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.004044, 1.0, 1.0)
 # what each margin rests on, per row of its curve: (row, its module's gain's worst ratio to the table's, its speed
 # under the panda's: 'bd' confirmed on BD, None not confirmed: the 6 % allowance); tests/test_limits.py derives each
 # margin from it
@@ -1187,4 +1215,5 @@ PANDA_CURVES_MARGIN_BASIS = (
   (('F-150 2024-26', 1.0079, None),),
   (('F-150 2021-23, level BC (CB)', 1.0000002, None),),
   (('Corsair 2023-24', 1.0044, None),),
+  (('Super Duty 2025-26', 1.0015, None),),  # the confirmed gain at 0, 30, 60 and 100 km/h over the table's, worst 1.0014
 )

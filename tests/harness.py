@@ -35,6 +35,7 @@ MUSTANG_2024 = ("PR3C-14D003-AD", "PR3C-14D007-BF")  # an older-library program,
 MACHE_2021 = ("LJ9C-14D003-GA", "LJ9C-14D007-AMA")  # the 2021-22 Mach-E (PID on curvature), its own curve (the eighth)
 CORSAIR_2023 = ("PZ11-14D003-EA", "PZ11-14D007-CBD")  # the 2023-24 Corsair (EA's PID on curvature), its own curve (the eleventh)
 ESCAPE_2023 = ("PZ11-14D003-EA", "PZ11-14D007-ABC")  # the 2023 Escape (EA with its own data file), the Mach-E 2021-22's curve
+SUPER_DUTY_2025 = ("PC3C-14D003-BH", "PC3C-14D007-UD")  # the 2025-26 Super Duty, its own curve (the twelfth)
 ESCAPE_2024_FA = ("PZ11-14D003-FA", "PZ11-14D007-AAE")  # the 2024 Escape on FA (read off the car, driven), the same curve
 UNKNOWN = ("ZZ9Z-14D003-AA", "ZZ9Z-14D007-AA")      # no row: the fallback
 

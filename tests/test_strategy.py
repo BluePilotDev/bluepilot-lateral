@@ -36,7 +36,7 @@ class TestStrategyTable(unittest.TestCase):
     self.assertEqual([row.vehicle for row in strategy.STRATEGY_TABLE if row.uses_path_angle],
                      ["F-150 2021-23", "F-150 Lightning", "Explorer 2020-24", "Maverick 2022-24",
                       "Corsair, Escape and Bronco Sport 2020-22", "F-150 2021-23, level BA", "Ranger 2024-25", "Mustang 2024",
-                      "Mustang Mach-E 2021-22", "F-150 2024-26", "Aviator 2020-24", "F-150 2021-23, level BC (CB)",
+                      "Mustang Mach-E 2021-22", "F-150 2024-26", "Super Duty 2025-26", "Aviator 2020-24", "F-150 2021-23, level BC (CB)",
                       "F-150 2021-23, level BC (BAJ)", "Corsair 2023-24", "Escape 2023-24",
                       "Escape 2024, level FA"])  # the last: read off the car and driven, not confirmed against the module
     self.assertFalse(strategy.FALLBACK_ROW.uses_path_angle)
@@ -599,6 +599,47 @@ class TestStrategyTable(unittest.TestCase):
       self.assertTrue(row.lat_accel_limit is None or any(row.lat_accel_limit is v for v in vars(M).values()), row.vehicle)
       self.assertTrue(row.preview is None or any(row.preview.module is v for v in vars(M).values()), row.vehicle)
 
+  def test_the_super_duty_2025_has_its_own_row_and_curve(self):
+    """PC3C-14D003-BH with PC3C-14D007-UD, a 2025-26 Super Duty's. Its path law, K2, rates,
+    start-up and release were confirmed against the module; the row was on the fallback only because no row had been
+    built. Its own curve (the twelfth: T 5 s to a 3 s floor, 100 s per 1/m, K2 = 4.41/d, its own distance clamps), no
+    lateral acceleration limit of its own (confirmed), so comma's cap (table 4) and bound 16; ramp type 0 (the
+    slowest release, 7 /s); T taken at its floor at start (the lowest it can be before frames arrive).
+    The 2023 pair (BG + DH) stays on the fallback."""
+    m = match_strategy(PscmIdentity("PC3C-14D003-BH", "PC3C-14D007-UD"))
+    self.assertEqual((m.level, m.reason), (SupportLevel.full, strategy.MATCHED))
+    row = m.plan
+    self.assertEqual((row.vehicle, row.evidence, row.uses_path_angle, row.lat_accel_limit, row.ramp_type, row.panda_gain_curve,
+                      row.panda_limit, row.panda_bound, row.takes_frame_at_once),
+                     ("Super Duty 2025-26", "confirmed", True, None, 0, 12, 4, 16, False))
+    self.assertIs(M.PANDA_CURVES[row.panda_gain_curve - 1], M.PREVIEW_SUPER_DUTY_2025)
+    self.assertEqual(M.PANDA_CURVES_CURVATURE_MAX[row.panda_gain_curve - 1], 1.0)
+    assert row.preview is not None
+    self.assertEqual(row.preview.t_start, row.preview.t_min)
+    p = M.PREVIEW_SUPER_DUTY_2025
+    self.assertEqual((p.t_max, p.t_min, p.t_per_curvature, p.t_precision, p.t_rise, p.t_fall, p.curvature_rate, p.path_angle_rate),
+                     (5.0, 3.0, 100.0, 0.0, 0.2, -2.0, 0.003, 0.1))
+    # the gain confirmed against the module at T 5 s: 0.13596 standing to 18 km/h, 0.06729 at 30, 0.05292 at 60, 0.03235 at 100
+    for v_kph, confirmed in ((0., 0.13596), (18., 0.13596), (30., 0.06729), (60., 0.05292), (100., 0.03235)):
+      table = strategy._interp(row.preview.preview_distance(v_kph / 3.6, 5.0), p.k2_distances, p.k2)
+      self.assertAlmostEqual(confirmed / table, 1.0, delta=0.0015, msg=v_kph)
+    # This module applies its lower distance last, where the library takes the upper once the preview is past it. The
+    # two differ only where the lower is above the upper (past 196 km/h), and there both are past the K2 table's last
+    # point, so the gain is the same
+    for v10 in range(0, 2501, 5):
+      v_kph = v10 / 10
+      lo, hi = strategy._interp(v_kph, p.speeds_kph, p.d_low), strategy._interp(v_kph, p.speeds_kph, p.d_high)
+      if lo > hi:
+        self.assertGreater(v_kph, 196.)
+        self.assertGreaterEqual(hi, p.k2_distances[-1])
+      for t in (3.0, 4.0, 5.0):
+        module = max(min(0.28 * v_kph * t, hi), lo)
+        self.assertAlmostEqual(strategy._interp(module, p.k2_distances, p.k2),
+                               strategy._interp(row.preview.preview_distance(v_kph / 3.6, t), p.k2_distances, p.k2), places=9, msg=(v_kph, t))
+    # the 2023 pair is not switched on
+    bg = match_strategy(PscmIdentity("PC3C-14D003-BG", "PC3C-14D007-DH"))
+    self.assertEqual((bg.level, bg.plan.uses_path_angle), (SupportLevel.fallback, False))
+
   def test_each_rows_evidence_level(self):
     """The level of what each row rests on (confirmed: confirmed against the module itself before any drive; read:
     taken from its own calibration, not yet confirmed; unread: no file held), generated with the row: data only, the
@@ -614,7 +655,7 @@ class TestStrategyTable(unittest.TestCase):
               # each its whole steering step from power-up: the Maverick's with NZ6C-14D007-ABD, LX6C-AL's with CAH
               "Maverick 2022-24": "confirmed", "Corsair, Escape and Bronco Sport 2020-22": "confirmed",
               "Transit and E-Transit 2024": "confirmed",  # KK21-AM from power-up
-              "Super Duty 2023": "confirmed", "Super Duty 2025": "confirmed",  # PC3C-BG and -BH, each with its own data file
+              "Super Duty 2023": "confirmed", "Super Duty 2025-26": "confirmed",  # PC3C-BG and -BH, each with its own data file
               "F-150 2021-23, level BA": "confirmed",  # BA + BJ + BDE, its whole lateral step from start-up
               "F-150 Lightning": "confirmed",  # RL38 + AC + DD / AD, its whole lateral step from start-up
               "Mustang 2025": "confirmed",  # SR3C + AB + AA / DA, steering and limiter from start-up

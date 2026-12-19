@@ -273,7 +273,10 @@ class TestLimits(unittest.TestCase):
       for v10 in range(10, 2501):
         v_kph = v10 / 10
         lo, hi = strategy._interp(v_kph, p.speeds_kph, p.d_low), strategy._interp(v_kph, p.speeds_kph, p.d_high)
-        if lo > hi and p.t_min <= hi / (0.28 * v_kph) <= p.t_max:
+        # A step counts only where it moves the gain. Where both distances are at or past the
+        # K2 table's last point the gain is the same at either (the Super Duty above 196 km/h: 220 m against 222 m)
+        same_gain = min(lo, hi) >= limits.GAIN_D_AXIS[-1]
+        if lo > hi and not same_gain and p.t_min <= hi / (0.28 * v_kph) <= p.t_max:
           reach.append(hi / (0.28 * v_kph))
       with self.subTest(row=row.vehicle):
         if not reach:
@@ -397,7 +400,7 @@ class TestLimits(unittest.TestCase):
       most = max(needed(curve, confirmed if chain == "bd" else chosen, lookup) for _, lookup, chain in basis)
       margins[index] = math.ceil(round(most * 100, 6)) / 100
       self.assertEqual(curve.margin, margins[index], index)
-    self.assertEqual(tuple(margins.values()), (1.1, 1.01, 1.09, 1.1, 1.1, 1.08, 1.12, 1.1, 1.13, 1.13, 1.13))
+    self.assertEqual(tuple(margins.values()), (1.1, 1.01, 1.09, 1.1, 1.1, 1.08, 1.12, 1.1, 1.13, 1.13, 1.13, 1.12))
     # every row with path angle has its basis, on its own curve
     for row in strategy.STRATEGY_TABLE:
       if row.uses_path_angle:
