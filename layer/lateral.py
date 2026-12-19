@@ -118,7 +118,7 @@ class BluePilotLateral(PathController):
   # the refused-frame count went up while we were steering: send one inactive frame next
   def _restart_on_rise(self, tx_blocked: int) -> None:
     """A rise of the refused-frame count while the panda allowed steering and we asked: its last command is zero now,
-    so the next steering frame is the inactive one."""
+    so the next steering frame starts from zero too: the core's inactive frame, or classic/'s ramp up from zero."""
     rose = self._tx_blocked_last is not None and tx_blocked > self._tx_blocked_last  # did the count rise
     self._tx_blocked_last = tx_blocked  # remember it
     if rose and self.panda_lateral_allowed and self._requesting:  # rose, panda allowed steering, and we were asking...
@@ -129,12 +129,19 @@ class BluePilotLateral(PathController):
     """At STEER_STEP: the steering frame (the core's, or classic/'s), then the health check and the status on it.
     Returns (can_sends, the curvature asked of the module). apply_curvature_last: the host's last return, which
     classic/ rate-limits from (bp-dev's car controller kept it); None: the last this returned."""
+    blocked = getattr(CS, "steering_tx_blocked", None)  # the car state's refused-steering-frame count, if any
     if self.classic is not None:  # classic steers:
       last = self._classic_curvature_last if apply_curvature_last is None else apply_curvature_last  # rate-limit from the host's last curvature (or our own)
+      if blocked is not None:  # the car state counts the refused steering frames...
+        self._steering_tx_blocked = int(blocked)  # ...store it
+        self._restart_on_rise(self._steering_tx_blocked)  # ...a frame refused at the last steering frame is answered in this one
+      if self._restart:  # the panda refused a frame: its last command is zero...
+        last = 0.  # ...so classic restarts from zero too, and its next frame is one the panda takes (#8)
+        self._restart = False  # (used up)
       msgs, self._classic_curvature_last = self._step_classic(self.classic, CC, CS, last)  # run classic
+      self._requesting = self.classic.lat_active  # remember whether it asked to steer (for the next restart)
       return msgs, self._classic_curvature_last  # hand back its message and curvature
-    blocked = getattr(CS, "steering_tx_blocked", None)  # firmware control: the car state's refused-steering-frame count, if any
-    if blocked is not None:  # it has one...
+    if blocked is not None:  # firmware control: it has one...
       self._steering_tx_blocked = int(blocked)  # ...store it
       if not self.path_angle:  # rows without path angle...
         # on a row without path angle the count is read here, before the core steers, so a frame refused at the last

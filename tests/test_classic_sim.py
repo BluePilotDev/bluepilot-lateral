@@ -173,6 +173,24 @@ class TestClassicBehindThePanda(unittest.TestCase):
           finally:
             sim.close()
 
+  def test_a_refused_frame_costs_one_frame(self):
+    """A steering frame the panda refuses mid-curve leaves its last command at zero: the controller restarts from zero
+    too, so the next frame is accepted and steering carries on (#8)."""
+    for v in (14., 20., 30.):
+      with self.subTest(v=v):
+        sim = _sim(CAR.FORD_F_150_MK14, F150_2021, params=dict(FIRMWARE_OFF), path_angle=None)
+        try:
+          curvature = 1.5 / v ** 2
+          self._steer_into_the_curve(sim, v, curvature)
+          sim.refuse_next_steering = True
+          for _ in range(200):
+            sim.run(v, curvature, curvature)
+          refused = [i for i, f in enumerate(sim.frames) if not f.accepted]
+          self.assertEqual(len(refused), 1)
+          self.assertTrue(all(f.accepted and f.mode == 1 for f in sim.frames[refused[0] + 1:]))
+        finally:
+          sim.close()
+
   def test_engage_in_a_curve_between_14_and_18_m_s(self):
     """Engaging while the car already takes a 1.5 m/s^2 curve at 14-18 m/s, with "Database Tuning" on and no row for the
     module, for 4 s: every frame is accepted. Before #8 the controller climbed on its up table (values.BP_ANGLE_LIMITS),
