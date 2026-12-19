@@ -37,7 +37,8 @@ class TestStrategyTable(unittest.TestCase):
                      ["F-150 2021-23", "F-150 Lightning", "Explorer 2020-24", "Maverick 2022-24",
                       "Corsair, Escape and Bronco Sport 2020-22", "F-150 2021-23, level BA", "Ranger 2024-25", "Mustang 2024",
                       "Mustang Mach-E 2021-22", "F-150 2024-26", "Aviator 2020-24", "F-150 2021-23, level BC (CB)",
-                      "F-150 2021-23, level BC (BAJ)", "Corsair 2023-24", "Escape 2023-24"])
+                      "F-150 2021-23, level BC (BAJ)", "Corsair 2023-24", "Escape 2023-24",
+                      "Escape 2024, level FA"])  # the last: read off the car and driven, not confirmed against the module
     self.assertFalse(strategy.FALLBACK_ROW.uses_path_angle)
 
   def test_every_path_angle_row_has_its_modules_gain_curve(self):
@@ -407,6 +408,33 @@ class TestStrategyTable(unittest.TestCase):
     self.assertEqual((mache.panda_gain_curve, mache.panda_bound), (row.panda_gain_curve, row.panda_bound))
     self.assertIsNot(mache, row)
 
+  def test_the_2024_escape_on_fa_has_its_own_row_read_off_the_car(self):
+    """PZ11-14D003-FA with PZ11-14D007-AAE, a 2024 Escape's. Its data file was read off the car through the module's
+    calibration channel; its program is not held, so nothing was confirmed against the module: evidence is 'read'.
+    Its preview equals the 2021-22 Mach-E's and its limit table the 2025 Escape's, number for number, so the row is
+    the 2023 Escape's in everything the car is sent: curve 8, limit table 3, bound 11, ramp type 0, T 3.5 s at start.
+    Path angle is on by the maintainers' decision after a drive; it is the one row on without 'confirmed'."""
+    m = match_strategy(PscmIdentity("PZ11-14D003-FA", "PZ11-14D007-AAE"))
+    self.assertEqual((m.level, m.reason), (SupportLevel.full, strategy.MATCHED))
+    row = m.plan
+    self.assertEqual((row.vehicle, row.evidence, row.uses_path_angle, row.ramp_type, row.panda_gain_curve, row.panda_limit,
+                      row.panda_bound, row.takes_frame_at_once), ("Escape 2024, level FA", "read", True, 0, 8, 3, 11, False))
+    self.assertIs(row.lat_accel_limit, M.LIMIT_ESCAPE_2024_FA)
+    self.assertIs(M.PANDA_CURVES[row.panda_gain_curve - 1], M.PREVIEW_MACHE_2021)
+    assert row.preview is not None
+    self.assertEqual(row.preview.t_start, row.preview.t_min)
+    fields = ("t_max", "t_min", "t_per_curvature", "t_precision", "t_rise", "t_fall", "speeds_kph", "d_low", "d_high",
+              "k2_distances", "k2", "curvature_rate", "path_angle_rate")
+    self.assertEqual([getattr(M.PREVIEW_ESCAPE_2024_FA, f) for f in fields], [getattr(M.PREVIEW_MACHE_2021, f) for f in fields])
+    self.assertEqual((M.LIMIT_ESCAPE_2024_FA.speeds_kph, M.LIMIT_ESCAPE_2024_FA.lat_accel), (M.LIMIT_ESCAPE_2025.speeds_kph, M.LIMIT_ESCAPE_2025.lat_accel))
+    self.assertEqual([(s.strategy, s.data_file) for s in M.PREVIEW_ESCAPE_2024_FA.sources], [("PZ11-14D003-FA", "PZ11-14D007-AAE")])
+    escape = match_strategy(PscmIdentity("PZ11-14D003-EA", "PZ11-14D007-ABC")).plan
+    self.assertEqual((escape.panda_gain_curve, escape.panda_limit, escape.panda_bound, escape.ramp_type),
+                     (row.panda_gain_curve, row.panda_limit, row.panda_bound, row.ramp_type))
+    self.assertIsNot(escape, row)
+    # the Mach-E 2023-24's own strategy shares the "-14D003-FA" ending but not the prefix: it keeps its own row
+    self.assertIsNot(match_strategy(PscmIdentity("LJ9C-14D003-FA", "LJ9C-14D007-VAA")).plan, row)
+
   def test_lx6c_has_its_own_row_not_the_mavericks(self):
     """LX6C-14D003-AL steers as the 2022-24 Maverick's module does (confirmed), with its own data file's numbers: its own row, by the exact
     pair only, path angle on as on the other older-library rows, the module's own curvature rate and learner start,
@@ -602,7 +630,9 @@ class TestStrategyTable(unittest.TestCase):
               # EA + EAA + CBD: start-up, steering and limiter
               "Corsair 2023-24": "confirmed",
               # EA + EAA + ABC (the 2023 Escape's own data file): the same with ABC
-              "Escape 2023-24": "confirmed"}
+              "Escape 2023-24": "confirmed",
+              # FA + AAE: the data file read off the car, the program not held; driven, not confirmed
+              "Escape 2024, level FA": "read"}
     for row in strategy.STRATEGY_TABLE:
       self.assertEqual(row.evidence, expect.get(row.vehicle, "read"), row.vehicle)
 
