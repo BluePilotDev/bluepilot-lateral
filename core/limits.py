@@ -521,6 +521,25 @@ def fit_path(curvature: float, path_angle: float, w: Window, path_angle_on: bool
   # also keep path angle within its signal range and the copies' cap (upper side)
   high = min(high, PATH_ANGLE_MAX_CAN, math.floor(max(narrow.path_angle_high, (w.cap - max(wide.curvature_high, curvature_can)) / g)))
   low = max(low, -PATH_ANGLE_MAX_CAN, math.ceil(min(narrow.path_angle_low, (-w.cap - min(wide.curvature_low, curvature_can)) / g)))  # same on the lower side
+
+  # Proactive lookahead deadlock prevention: when c2 wants to grow toward the cap (or is already capped by
+  # wide.path_angle), pre-reserve one c2 rate step for the next frame so wide.path_angle clears cap room smoothly
+  # every frame instead of deadlocking c2 against panda's Copies ceiling or ping-ponging every other frame.
+  c2_step = max(w.curvature_frame, 1.0)  # one module curvature step, wire steps (at least 1)
+  c2_ceiling = min(w.cap, w.curvature_max)  # highest c2 allowed by lateral-accel cap and wire/curve limit, wire steps
+  c2_blocked_pos = (curvature > narrow.curvature_high and wide.path_angle_high > 0.
+                    and math.floor(w.cap - g * wide.path_angle_high) < min(round(curvature), jerk_high, w.curvature_max))
+  if c2_blocked_pos or (path_angle > 0. and curvature > 0. and curvature_can < c2_ceiling):  # positive side still climbing:
+    next_c2 = min(curvature_can + c2_step, c2_ceiling)  # reserve room for next frame's c2 step, wire steps
+    ycap = max(0, math.floor((w.cap - next_c2) / g))  # highest c1 that leaves room for next_c2 under w.cap, wire steps
+    high = min(high, max(low, ycap))  # keep within implied jerk floor so panda accepts every frame
+  c2_blocked_neg = (curvature < narrow.curvature_low and wide.path_angle_low < 0.
+                    and math.ceil(-w.cap - g * wide.path_angle_low) > max(round(curvature), jerk_low, -w.curvature_max))
+  if c2_blocked_neg or (path_angle < 0. and curvature < 0. and curvature_can > -c2_ceiling):  # symmetric on negative side:
+    next_c2 = max(curvature_can - c2_step, -c2_ceiling)  # reserve room for next frame's negative c2 step, wire steps
+    yfloor = min(0, math.ceil((-w.cap - next_c2) / g))  # lowest c1 that leaves room for next_c2 above -w.cap, wire steps
+    low = max(low, min(high, yfloor))  # keep within implied jerk ceiling so panda accepts every frame
+
   path_angle_can = int(_clip(round(path_angle), low, max(low, high)))  # round and clamp path angle into its range
 
   limited = abs(curvature_can - curvature) > 0.5 or abs(path_angle_can - path_angle) > 0.5  # clipped if either moved by more than half a step

@@ -47,8 +47,8 @@ from ..host_types import RequestState  # the request states (off, requesting, ac
 from .human_turn import HumanTurnDetector  # the "driver is making their own turn" latch
 # the limits module: unit conversions, the panda's gain curves and bounds, the window the panda allows, and the
 # trackers (Copies, Ledger) that mirror the panda's internal state
-from .limits import (CURVATURE_TO_CAN, GAIN_CURVES, PANDA_BOUNDS, PATH_ANGLE_TO_CAN, STEER_DT, Copies, Ledger, curvature_band,
-                     fit_path, max_lateral_accel, window)
+from .limits import (CURVATURE_MAX_CAN, CURVATURE_TO_CAN, GAIN_CURVES, PANDA_BOUNDS, PATH_ANGLE_TO_CAN, STEER_DT, Copies, Ledger,
+                     curvature_band, fit_path, max_lateral_accel, window)
 from .request import REQUEST_STATES, request_state  # the rule for when to ask the module to steer
 from .strategy import FALLBACK_PRECISION, FALLBACK_RAMP_TYPE, match_car  # finds this car's row in the database, and the values sent when not steering
 from .values_ext import bound_of, firmware_control  # reads which bound / whether firmware control is on from the startup safety bits
@@ -174,10 +174,10 @@ class PathController:
       curvature_step = row.curvature_rate * STEER_DT * CURVATURE_TO_CAN
       # move our curvature toward the request, but no faster than the module itself would
       curvature = _clip(want, self._curvature - curvature_step, self._curvature + curvature_step)
-    # never past the most curvature signal the panda lets through on this module (GainCurve.curvature_max): where the
-    # module's preview distance steps as its preview time falls, its time stays above that point; path angle carries the
-    # rest of the request
-    most = GAIN_CURVES[self.gain_curve].curvature_max_can
+    # never past the most curvature signal the panda or CAN wire lets through (GainCurve.curvature_max and +-0.02 1/m):
+    # clipping here puts the exact remaining curvature onto path angle instead of asking fit_path() past the wire end
+    # and falsely setting limited=True while path angle still has headroom
+    most = min(GAIN_CURVES[self.gain_curve].curvature_max_can, CURVATURE_MAX_CAN)
     curvature = _clip(curvature, -most, most)
 
     self._preview(curvature, row.precision)  # update our copy of the module's preview time for this curvature
