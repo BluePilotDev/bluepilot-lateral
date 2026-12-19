@@ -14,6 +14,7 @@ from ..classic.values import BP_ANGLE_LIMITS, CURVATURE_MAX
 from ..core.limits import CURVATURE_TO_CAN, STEER_DT
 from ..core.values_ext import FordSafetyFlagsSP
 from ..host_types import LateralController
+from ..layer.lateral import CLASSIC_RESTART_HOLDOFF_FRAMES
 from . import host
 from .harness import EXPLORER, F150_2021, FIRMWARE, FIRMWARE_OFF, UNKNOWN
 
@@ -34,6 +35,24 @@ def _target(sim, v: float, curvature: float) -> float:
   error = CarControllerParams.CURVATURE_ERROR
   target = min(max((1 - BLEND) * curvature, curvature - error), curvature + error, CURVATURE_MAX)
   return min(target, MAX_LATERAL_ACCEL / v ** 2) if sim.canfd else target
+
+
+class _NoCount:
+  """A car state without steering_tx_blocked: a host whose car interface doesn't count the refused steering frames."""
+  def __init__(self, CS):
+    self._CS = CS
+
+  def __getattr__(self, name):
+    if name == "steering_tx_blocked":
+      raise AttributeError(name)
+    return getattr(self._CS, name)
+
+
+def _without_the_car_states_count(sim):
+  """The layer sees the car state without its count of refused steering frames (_NoCount)."""
+  bp = sim.CI.CC.bp
+  step_lateral = bp.step_lateral
+  bp.step_lateral = lambda CC, CS, last=None: step_lateral(CC, _NoCount(CS), last)
 
 
 def _sim(*args, **kwargs):
@@ -240,6 +259,63 @@ class TestClassicBehindThePanda(unittest.TestCase):
           self.assertEqual(refused, [0])
           self.assertTrue(all(f.mode == 1 for f in frames))
           self._assert_settles(sim, v, curvature, commands[1:])
+        finally:
+          sim.close()
+
+  def _restarts(self, v: float, commands: list[int]) -> list[int]:
+    """The frames that start again from zero: a command no further from zero than the first step of the ramp, after one
+    that was further."""
+    first = interp(v, *BP_ANGLE_LIMITS.ANGLE_RATE_LIMIT_DOWN) * CURVATURE_TO_CAN + 1
+    return [i for i in range(1, len(commands)) if commands[i] <= first < commands[i - 1]]
+
+  def test_a_second_refusal_within_the_holdoff_does_not_restart_again(self):
+    """Two refused frames 5 steering frames apart: one restart within the holdoff after the first (the second is left as
+    before #8, refused frames until the holdoff ends); two refused frames more than the holdoff apart: two restarts, and
+    those two frames are the only ones refused."""
+    v = 20.
+    curvature = 1.5 / v ** 2
+    steps = round(STEER_DT / DT_CTRL)  # 10 ms steps per steering frame
+    for gap, restarts_in_holdoff in ((5, 1), (CLASSIC_RESTART_HOLDOFF_FRAMES + 10, 1)):
+      with self.subTest(gap=gap):
+        sim = _sim(CAR.FORD_F_150_MK14, F150_2021, params=dict(FIRMWARE_OFF), published=dict(PROFILE), path_angle=None)
+        try:
+          self._steer_into_the_curve(sim, v, curvature)
+          sim.refuse_next_steering = True
+          frames, commands = self._drive(sim, v, curvature, gap * steps)
+          sim.refuse_next_steering = True
+          more_frames, more_commands = self._drive(sim, v, curvature, 3 * CLASSIC_RESTART_HOLDOFF_FRAMES * steps)
+          frames, commands = frames + more_frames, commands + more_commands
+          restarts = self._restarts(v, commands)
+          self.assertEqual(restarts[0], 1)
+          self.assertEqual(len([i for i in restarts if i <= CLASSIC_RESTART_HOLDOFF_FRAMES]), restarts_in_holdoff)
+          if gap < CLASSIC_RESTART_HOLDOFF_FRAMES:
+            self.assertFalse(frames[gap + 1].accepted)  # the second refusal is not answered
+          else:
+            self.assertEqual(restarts[:2], [1, gap + 1])
+            self.assertEqual([i for i, f in enumerate(frames) if not f.accepted], [0, gap])
+        finally:
+          sim.close()
+
+  def test_no_restart_without_the_car_states_count(self):
+    """On a host whose car state doesn't count the refused steering frames, classic never restarts: the panda's own
+    count (LateralInputs.safetyTxBlocked) also counts other messages it refused, such as a cancel press, and a cancel
+    press leaves its last curvature command as it was."""
+    v = 20.
+    curvature = 1.5 / v ** 2
+    for what in ("cancel press", "steering frame"):
+      with self.subTest(refused=what):
+        sim = _sim(CAR.FORD_F_150_MK14, F150_2021, params=dict(FIRMWARE_OFF), published=dict(PROFILE), path_angle=None)
+        try:
+          _without_the_car_states_count(sim)
+          self._steer_into_the_curve(sim, v, curvature)
+          if what == "cancel press":
+            sim.refuse_message(0x83, bytes(8))
+          else:
+            sim.refuse_next_steering = True
+          frames, commands = self._drive(sim, v, curvature, 300)
+          self.assertEqual(self._restarts(v, commands), [])
+          if what == "cancel press":
+            self.assertTrue(all(f.accepted for f in frames))
         finally:
           sim.close()
 

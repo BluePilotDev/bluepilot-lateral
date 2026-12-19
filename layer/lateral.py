@@ -54,6 +54,12 @@ PSCM_LIMIT_DWELL = 0.3  # s
 # as a count of steering frames (7)
 PSCM_LIMIT_DWELL_FRAMES = int(round(PSCM_LIMIT_DWELL / STEER_DT)) + 1  # the first frame that sees it, and 0.3 s on
 
+# After classic/ restarts from zero on a refused steering frame, further refusals are left alone for this long (#8): a
+# disagreement that keeps coming back (the controller's and the panda's measured curvature apart) is then refused as
+# before #8, long enough for the car's own alert, instead of an endless drop to zero and ramp back with no alert
+CLASSIC_RESTART_HOLDOFF = 1.0  # s
+CLASSIC_RESTART_HOLDOFF_FRAMES = int(round(CLASSIC_RESTART_HOLDOFF / STEER_DT))  # as steering frames (20)
+
 # ===== the object the Ford car controller holds =====
 class BluePilotLateral(PathController):
   def __init__(self, CP, safety_param: int, packer, CAN):
@@ -77,6 +83,7 @@ class BluePilotLateral(PathController):
     self._init_hold = 0  # frames to wait before asking to steer: the panda's hold after its safety mode is set
     # steering frames in a row at the module's torque limit
     self._limit_frames = 0  # steering frames in a row with the module at its torque limit while we asked
+    self._classic_holdoff = 0  # classic/'s steering frames left in which a refusal doesn't restart it (CLASSIC_RESTART_HOLDOFF)
     # what is known at car start: who steers, at which level and why. A host records it before the
     # first steering frame, and on the stock path it is all there is to say.
     identity = self.match.identity  # the module's part numbers as read at start
@@ -115,10 +122,10 @@ class BluePilotLateral(PathController):
     self._restart_on_rise(tx_blocked)  # if it rose, send one inactive frame (see below)
     return self.steers  # tell the car controller whether BluePilot steers
 
-  # the refused-frame count went up while we were steering: send one inactive frame next
+  # the refused-frame count went up while we were steering: start from zero next
   def _restart_on_rise(self, tx_blocked: int) -> None:
-    """A rise of the refused-frame count while the panda allowed steering and we asked: its last command is zero now,
-    so the next steering frame starts from zero too: the core's inactive frame, or classic/'s ramp up from zero."""
+    """A rise of the refused-frame count while the panda allowed steering and we asked: the next steering frame starts
+    from zero, the core's inactive frame or classic/'s ramp up from zero (step_lateral)."""
     rose = self._tx_blocked_last is not None and tx_blocked > self._tx_blocked_last  # did the count rise
     self._tx_blocked_last = tx_blocked  # remember it
     if rose and self.panda_lateral_allowed and self._requesting:  # rose, panda allowed steering, and we were asking...
@@ -135,9 +142,18 @@ class BluePilotLateral(PathController):
       if blocked is not None:  # the car state counts the refused steering frames...
         self._steering_tx_blocked = int(blocked)  # ...store it
         self._restart_on_rise(self._steering_tx_blocked)  # ...a frame refused at the last steering frame is answered in this one
-      if self._restart:  # the panda refused a frame: its last command is zero...
-        last = 0.  # ...so classic restarts from zero too, and its next frame is one the panda takes (#8)
-        self._restart = False  # (used up)
+      # Restart from zero on a refused steering frame (#8), counted by the car state only: the panda's own count
+      # (LateralInputs.safetyTxBlocked, which update() reads without it) also counts other refused messages, such as a
+      # cancel press, which leave its curvature reference as it was. A restart set from it is dropped here.
+      # When the panda's curvature check refuses a frame its reference goes to zero (inactive_curvature_is_zero) and the
+      # ramp up from zero is accepted from its first frame. A frame refused by another check (the path angle or path
+      # offset range or rate checks) leaves the reference at the refused frame's curvature: the restart's first frame is
+      # then refused too, which zeroes it, and the frames after are refused until the holdoff ends.
+      restart = self._restart and blocked is not None and self._classic_holdoff == 0  # a new refusal, outside the holdoff
+      self._restart = False  # used, or dropped
+      self._classic_holdoff = CLASSIC_RESTART_HOLDOFF_FRAMES if restart else max(self._classic_holdoff - 1, 0)  # start or count down
+      if restart:  # restarting...
+        last = 0.  # ...classic ramps up from zero, as the panda does
       msgs, self._classic_curvature_last = self._step_classic(self.classic, CC, CS, last)  # run classic
       self._requesting = self.classic.lat_active  # remember whether it asked to steer (for the next restart)
       return msgs, self._classic_curvature_last  # hand back its message and curvature
