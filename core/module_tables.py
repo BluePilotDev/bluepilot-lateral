@@ -92,6 +92,7 @@ PREVIEW_F150_2021 = ModulePreview(
     Source('ML3V-14D003-BD', 'ML34-14D007-BDL', 'bc57dd18f2086610b8bf60ac36b7cf386b839f2625eca55101322ccbc4a9fbab'),
     Source('ML3V-14D003-BD', 'ML34-14D007-EAL', '99f34157b13117ac11f2a3de3c010b35013bb78f8fd8d8f9d0beb69edbd29f8e'),
     Source('ML3V-14D003-BD', 'ML34-14D007-BGL', '7c4090bca1c7ee36361c5eb0903fc79e10becd0a8d1fab77ccdeab80745c8720'),
+    Source('ML3V-14D003-BD', 'ML34-14D007-ECL', 'e4fef4164ea75b77d2d3fe65587bf75484a17377108108541f201651d88dec39'),
     Source('RL38-14D003-AA', 'RL38-14D007-DD', '65fc3b1e0ef9e614239fd0170152a751362e25f75e07cfd5902d76508afa975d'),
     Source('RL38-14D003-AA', 'RL38-14D007-AD', '1e71c0dbe9ce8ae8e1cf354518d78fd4ba960f5872ea51bac5ea6f8de23eca60'),
   ),
@@ -438,6 +439,7 @@ LIMIT_F150_2021 = ModuleLimit(
     Source('ML3V-14D003-BD', 'ML34-14D007-BDL', 'bc57dd18f2086610b8bf60ac36b7cf386b839f2625eca55101322ccbc4a9fbab'),
     Source('ML3V-14D003-BD', 'ML34-14D007-EAL', '99f34157b13117ac11f2a3de3c010b35013bb78f8fd8d8f9d0beb69edbd29f8e'),
     Source('ML3V-14D003-BD', 'ML34-14D007-BGL', '7c4090bca1c7ee36361c5eb0903fc79e10becd0a8d1fab77ccdeab80745c8720'),
+    Source('ML3V-14D003-BD', 'ML34-14D007-ECL', 'e4fef4164ea75b77d2d3fe65587bf75484a17377108108541f201651d88dec39'),
   ),
   speeds_kph=(0.0, 15.0, 30.0, 60.0, 100.0, 130.0, 160.0, 220.0),  # speed axis, km/h
   lat_accel=(3.0, 3.0, 3.0, 3.0, 2.5, 2.1999512, 2.0, 0.099853516),  # m/s^2 at each speed: 3 up to 60 km/h, falling to 0.0999 at 220 km/h
@@ -639,6 +641,7 @@ LIMIT_FALLBACK_CURVE_SPEED = ModuleLimit(
     Source('ML3V-14D003-BD', 'ML34-14D007-BDL', 'bc57dd18f2086610b8bf60ac36b7cf386b839f2625eca55101322ccbc4a9fbab'),
     Source('ML3V-14D003-BD', 'ML34-14D007-EAL', '99f34157b13117ac11f2a3de3c010b35013bb78f8fd8d8f9d0beb69edbd29f8e'),
     Source('ML3V-14D003-BD', 'ML34-14D007-BGL', '7c4090bca1c7ee36361c5eb0903fc79e10becd0a8d1fab77ccdeab80745c8720'),
+    Source('ML3V-14D003-BD', 'ML34-14D007-ECL', 'e4fef4164ea75b77d2d3fe65587bf75484a17377108108541f201651d88dec39'),
     Source('RL38-14D003-AA', 'RL38-14D007-DD', '65fc3b1e0ef9e614239fd0170152a751362e25f75e07cfd5902d76508afa975d'),
     Source('RL38-14D003-AA', 'RL38-14D007-AD', '1e71c0dbe9ce8ae8e1cf354518d78fd4ba960f5872ea51bac5ea6f8de23eca60'),
     Source('RL14-14D003-AC', 'SL34-14D007-ECD', 'af777e584c02afb9fd7bb13288dc6e5410c60473d35b6daa21f031b3c9716e1a'),
@@ -699,6 +702,10 @@ ROWS = (
       ('ML3V-14D003-BD', 'ML34-14D007-BDL'),
       ('ML3V-14D003-BD', 'ML34-14D007-EAL'),
       ('ML3V-14D003-BD', 'ML34-14D007-BGL'),
+      # ECL: added by hand (the generator needs it, or a regeneration drops it). Read off a 2022 F-150: the block
+      # this row's numbers come from is EDL's byte for byte; 50 bytes differ in a later block, where BGL also
+      # differs from EDL (read, not run)
+      ('ML3V-14D003-BD', 'ML34-14D007-ECL'),
     ),
     preview=PREVIEW_F150_2021, limit=LIMIT_F150_2021, t_start=2.0,  # its preview, its acceleration limit, and its preview time at power-up
     evidence='confirmed',  # checked against the module itself before any drive
