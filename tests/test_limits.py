@@ -175,7 +175,8 @@ class TestLimits(unittest.TestCase):
     self.assertTrue("((limit >= 1U) && (limit <= FORD_BP_LIMIT_TABLE_COUNT)) ? &FORD_BP_LIMIT_TABLES[limit - 1U] : NULL;" in ford)
     for row in strategy.STRATEGY_TABLE:
       if row.panda_limit:
-        self.assertEqual(row.evidence, "confirmed", row.vehicle)
+        # every row with a panda limit table is confirmed, except the Escape 2024, level FA: read off the car and driven
+        self.assertEqual(row.evidence, "read" if row.vehicle == "Escape 2024, level FA" else "confirmed", row.vehicle)
         table = limits.LIMIT_TABLES[row.panda_limit]
         if row.lat_accel_limit is None:
           self.assertEqual(set(table.lat_accel), {limits.MAX_LATERAL_ACCEL}, row.vehicle)
