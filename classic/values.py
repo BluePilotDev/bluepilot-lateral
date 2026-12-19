@@ -152,6 +152,12 @@ BP_ANGLE_LIMITS = AngleSteeringLimits(
   _BP_ANGLE_RATE_UP,
   _BP_ANGLE_RATE_DOWN,
 )
+# The ramp up from zero after a restart (engaging, the end of a reset, a refused frame) steps on the down table both ways
+# (#8). The panda's own last command is zero then too, and while the command is still outside its band around measured
+# curvature it requires at least its relaxed step toward the band (bluepilot_lateral/safety/classic/lateral.h
+# ford_bpc_curvature_rate_lookup_check): from zero on its down table, after that on its up table, which is the down table
+# here. The up table here falls a unit or two short of both, and the panda then refuses every frame until the curve eases.
+BP_RESTART_LIMITS = AngleSteeringLimits(BP_ANGLE_LIMITS.STEER_ANGLE_MAX, _BP_ANGLE_RATE_DOWN, _BP_ANGLE_RATE_DOWN)  # the down table both ways
 
 
 # The model's prediction times, part of the host contract (host_types.py); the strategies read it from here.

@@ -3,8 +3,10 @@ steers with "Database Tuning" off and on, both modes through the panda's own che
 the host's own Lane_Assist_Data1."""
 import unittest
 
+from ...car import DT_CTRL
 from ...car.ford.values import CAR
 from ..can import fordcan_ext
+from ..classic.human_turn import HUMAN_TURN_ANGLE_DEG, HUMAN_TURN_HOLD_S
 from ..core.values_ext import FordSafetyFlagsSP
 from ..host_types import LateralController
 from . import host
@@ -12,6 +14,8 @@ from .harness import EXPLORER, F150_2021, FIRMWARE, FIRMWARE_OFF, UNKNOWN
 
 LKA_ADDR = 0x3CA
 ANGLE = {"FordPrefLateralControl": 1}
+GRID_SPEEDS = range(10, 34)  # m/s: from where the panda's band check starts to highway speed
+GRID_LAT_ACCELS = (0.8, 1.5, 2.5)  # m/s^2: a gentle, a firm and a hard curve
 
 
 def _sim(*args, **kwargs):
@@ -107,14 +111,75 @@ class TestClassicBehindThePanda(unittest.TestCase):
     finally:
       sim.close()
 
-  @unittest.expectedFailure
+  def _engage_in_the_curve(self, sim, v: float, curvature: float, steps: int = 100):
+    """Lateral off while the car already takes a steady curve, then on: the controller restarts from zero there."""
+    sim.set_panda_allowed(False)
+    for _ in range(50):
+      sim.run(v, curvature, curvature, lat_active=False)
+    sim.set_panda_allowed(True)
+    for _ in range(steps):
+      sim.run(v, curvature, curvature)
+
+  def _steer_into_the_curve(self, sim, v: float, curvature: float):
+    """Engaged on a straight, then into a steady curve the request follows, and 1 s in it."""
+    sim.set_panda_allowed(False)
+    for _ in range(50):
+      sim.run(v, 0., 0., lat_active=False)
+    sim.set_panda_allowed(True)
+    for i in range(300):
+      k = curvature * min(1., i / 200.)
+      sim.run(v, k, k)
+
+  def test_engage_in_a_curve_across_the_grid(self):
+    """Engaging while the car already takes a steady curve, 10-33 m/s at 0.8, 1.5 and 2.5 m/s^2: the ramp up from zero
+    keeps every frame inside the panda's step and stops at its window around the measured curvature (#8)."""
+    for car, module in ((CAR.FORD_F_150_MK14, F150_2021), (CAR.FORD_EXPLORER_MK6, EXPLORER)):
+      for v in GRID_SPEEDS:
+        for accel in GRID_LAT_ACCELS:
+          with self.subTest(car=str(car), v=v, accel=accel):
+            sim = _sim(car, module, params=dict(FIRMWARE_OFF), path_angle=None)
+            try:
+              self._engage_in_the_curve(sim, v, accel / v ** 2)
+              self.assertEqual([f.step for f in sim.frames if not f.accepted], [])
+              self.assertEqual(sim.frames[-1].mode, 1)
+            finally:
+              sim.close()
+
+  def test_held_turn_in_a_curve_across_the_grid(self):
+    """Steering in a steady curve, the driver takes the wheel, winds it past 45 degrees and holds it for the latch time,
+    then lets go, 10-33 m/s at 0.8, 1.5 and 2.5 m/s^2: the reset sends the inactive frame, and the ramp back up from zero
+    after it keeps every frame inside the panda's step (#8)."""
+    for v in GRID_SPEEDS:
+      for accel in GRID_LAT_ACCELS:
+        with self.subTest(v=v, accel=accel):
+          sim = _sim(CAR.FORD_F_150_MK14, F150_2021, params=dict(FIRMWARE_OFF), path_angle=None)
+          try:
+            curvature = accel / v ** 2
+            self._steer_into_the_curve(sim, v, curvature)
+            sim.steering_angle, sim.steering_torque = 10., 3.  # the driver takes the wheel and winds it through the angle
+            for _ in range(20):
+              sim.run(v, curvature, curvature)
+            sim.steering_angle = HUMAN_TURN_ANGLE_DEG + 15.
+            during = []
+            for _ in range(int(round((HUMAN_TURN_HOLD_S + 0.5) / DT_CTRL))):
+              during += sim.run(v, curvature, curvature)
+            sim.steering_angle, sim.steering_torque = 0., 0.
+            after = []
+            for _ in range(200):
+              after += sim.run(v, curvature, curvature)
+            self.assertEqual(during[-1].mode, 0, "no reset while the driver turned")
+            self.assertEqual([f.step for f in sim.frames if not f.accepted], [])
+            self.assertEqual(after[-1].mode, 1)
+          finally:
+            sim.close()
+
   def test_engage_in_a_curve_between_14_and_18_m_s(self):
-    """bp-dev's own lateral, as it is in BluePilotDev/bluepilot-lateral (fc63ddac0), engaging while the car already takes
-    a 1.5 m/s^2 curve at 14-18 m/s: its controller's wind-up rate (values_ext BP_ANGLE_LIMITS) is below the step the
-    panda requires toward the measured band (safety/classic/lateral.h, its relaxed delta), so the first frame is refused,
-    the panda restarts from zero, the controller doesn't know it, and every frame after is refused to the end of the
-    curve. Measured on bp-dev's own library and opendbc: 100 of 100 frames at 14, 16 and 18 m/s, none at 11, 12 or 22.
-    Left as it is on purpose (classic/ keeps today's lateral unchanged); this pins the case until a fix changes it."""
+    """Engaging while the car already takes a 1.5 m/s^2 curve at 14-18 m/s, with "Database Tuning" on and no row for the
+    module, for 4 s: every frame is accepted. Before #8 the controller climbed on its up table (values.BP_ANGLE_LIMITS),
+    below the step the panda requires toward its band around the measured curvature (safety/classic/lateral.h, its
+    relaxed delta): the first frame was refused, the panda restarted from zero while the controller kept its own last
+    value, and every frame after was refused to the end of the curve. The ramp up from zero now steps on
+    values.BP_RESTART_LIMITS."""
     for car in (CAR.FORD_F_150_MK14, CAR.FORD_EXPLORER_MK6):
       for v in (14., 16., 18.):
         sim = _sim(car, UNKNOWN, params=dict(FIRMWARE), path_angle=None)
