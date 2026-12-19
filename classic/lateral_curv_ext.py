@@ -257,6 +257,9 @@ class LateralCurvExt:
       if self.custom_profile_curv == 1:
         self.pc_blend_ratio_low_C = self.pc_blend_ratio_low_C_UI_curv  # ...use the UI's blend share on straights
         self.pc_blend_ratio_high_C = self.pc_blend_ratio_high_C_UI_curv  # ...and in curves
+      else:  # profile off (or any other value): the defaults, so custom ratios don't outlive the profile (#14)
+        self.pc_blend_ratio_low_C = self.pc_blend_ratio_low  # ...default blend share on straights
+        self.pc_blend_ratio_high_C = self.pc_blend_ratio_high  # ...and in curves
 
       self.pc_blend_ratio_v = [self.pc_blend_ratio_low_C, self.pc_blend_ratio_high_C]  # the two blend shares as a table
 
