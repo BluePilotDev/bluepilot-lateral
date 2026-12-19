@@ -149,7 +149,7 @@ class LateralStatus:
   curvature: float = 0.0               # the curvature signal sent, 1/m
   pathAngle: float = 0.0               # the path angle signal sent, rad
   pathAngleEnabled: bool = False       # path angle is switched on for this module's table row, and the panda was told
-  measuredCurvature: float = 0.0       # yaw rate over speed, 1/m
+  measuredCurvature: float = 0.0       # yaw rate over speed, 1/m: the host's 0x077 (yaw_rate_meas) where firmware control steers, else the body yaw rate
   limited: bool = False                # the panda's window held the command back
   lateralAccelLimit: float = 0.0       # the most lateral acceleration asked for at this speed, m/s^2 (for the planner)
   lag: float = 0.0                     # kept for the layout: 0, no row carries a lag (core/strategy.py StrategyRow.lag)
