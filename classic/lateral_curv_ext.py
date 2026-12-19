@@ -65,7 +65,7 @@ LateralResult = namedtuple('LateralResult', [
 
 # BluePilot's curvature limits: (1) stay near measured curvature, (2) rate limit, (3) CAN FD lateral accel cap
 def apply_ford_curvature_limits_ext(apply_curvature, apply_curvature_last, current_curvature,
-                                     v_ego_raw, steering_angle, lat_active, CP, limits=BP_ANGLE_LIMITS):
+                                     v_ego_raw, steering_angle, lat_active, CP):
   """Extended version of apply_ford_curvature_limits that returns
   (apply_curvature, max_curvature, curvature_deviation_limited).
 
@@ -80,6 +80,7 @@ def apply_ford_curvature_limits_ext(apply_curvature, apply_curvature_last, curre
   # start with a big number
   max_curvature = 1  # large initial value
   curvature_deviation_limited = False  # start: not clipped
+  limits = BP_ANGLE_LIMITS  # the usual rate tables
 
   # No blending at low speed due to lack of torque wind-up and inaccurate current curvature
   if v_ego_raw > 9:  # above 9 m/s (~20 mph) only
@@ -89,6 +90,11 @@ def apply_ford_curvature_limits_ext(apply_curvature, apply_curvature_last, curre
                               current_curvature + CarControllerParams.CURVATURE_ERROR)
     curvature_deviation_limited = bool(abs(apply_curvature - apply_curvature_pre_error_clip) > 1e-9)  # did the clamp change it?
     max_curvature = abs(current_curvature) + CarControllerParams.CURVATURE_ERROR  # the most curvature allowed by that clamp, for the torque bar
+    # Last command outside that window (winding up toward it after a restart from zero): the panda then requires at least
+    # its own step toward its band, so the step is the down table's both ways (values.BP_RESTART_LIMITS, #8). Inside the
+    # window, and at or below 9 m/s, the usual tables
+    if abs(apply_curvature_last - current_curvature) > CarControllerParams.CURVATURE_ERROR:  # last command outside the window...
+      limits = BP_RESTART_LIMITS  # ...the restart limits
 
   # Curvature rate limit after driver torque limit (same inputs/order as apply_ford_curvature_limits)
   apply_curvature_before_std = apply_curvature  # remember the value before the rate limit
@@ -176,7 +182,6 @@ class LateralCurvExt:
 
     # Human turn detection (the detector is in the shared state, used by both modes)
     self.human_turn = False  # driver's-turn latch output (copied from the shared detector)
-    self.post_reset_ramp_active = False  # ramping curvature up from zero after a restart (#8)
 
     # Path offset
     # look 0.2 s ahead for the path offset
@@ -311,21 +316,11 @@ class LateralCurvExt:
       if reset_steering == 1:  # ...ask for zero curvature
         requested_curvature = 0.0
 
-      # Restart from zero (engaging, the end of a reset, a refused frame): the panda's last command is zero too, and the
-      # ramp up steps on its step (values.BP_RESTART_LIMITS) until the command reaches its target (#8)
-      if apply_curvature_last == 0.0:  # restarting from zero...
-        self.post_reset_ramp_active = True  # ...ramp up on the restart limits
-      limits = BP_RESTART_LIMITS if self.post_reset_ramp_active else BP_ANGLE_LIMITS  # the rate tables for this frame
-
       # apply the three limits (near-measured clamp, rate limit, CAN FD cap)
       # Apply curvature limits (extended version returning max_curvature)
       apply_curvature, max_curvature, curvature_deviation_limited = apply_ford_curvature_limits_ext(
         requested_curvature, apply_curvature_last, current_curvature,
-        CS.out.vEgoRaw, 0, CC.latActive, CP, limits)
-      ramp_step = interp(CS.out.vEgoRaw, *BP_RESTART_LIMITS.ANGLE_RATE_LIMIT_UP)  # a full step of the ramp at this speed
-      # the ramp is done with the first frame that takes less than a full step: the command reached its target (it stops at
-      # the edge of the window around measured curvature) or the CAN FD cap
-      self.post_reset_ramp_active = self.post_reset_ramp_active and abs(apply_curvature - apply_curvature_last) > ramp_step - 1e-9
+        CS.out.vEgoRaw, 0, CC.latActive, CP)
 
       # torque-bar value
       # Lateral uncertainty for torque bar visualization
@@ -333,7 +328,8 @@ class LateralCurvExt:
 
       # Human turn / standstill reset: after apply_ford_curvature_limits_ext (for torque-bar max_curvature),
       # force κ=0 and (below) path_angle=0 on the bus. ford.h accepts that frame (curvature 0 skips the
-      # curvature checks); the frames after it ramp up from zero as above.
+      # curvature checks); the frames after it ramp up from zero through the same limits, the request clamped to the
+      # window around the measured curvature (#8).
       if reset_steering == 1:  # resetting...
         apply_curvature = 0.0  # ...send zero curvature
 

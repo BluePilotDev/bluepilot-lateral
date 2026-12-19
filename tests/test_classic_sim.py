@@ -3,10 +3,15 @@ steers with "Database Tuning" off and on, both modes through the panda's own che
 the host's own Lane_Assist_Data1."""
 import unittest
 
+from numpy import interp
+
 from ...car import DT_CTRL
-from ...car.ford.values import CAR
+from ...car.ford.values import CAR, CarControllerParams
 from ..can import fordcan_ext
 from ..classic.human_turn import HUMAN_TURN_ANGLE_DEG, HUMAN_TURN_HOLD_S
+from ..classic.lateral_curv_ext import MAX_LATERAL_ACCEL
+from ..classic.values import BP_ANGLE_LIMITS, CURVATURE_MAX
+from ..core.limits import CURVATURE_TO_CAN, STEER_DT
 from ..core.values_ext import FordSafetyFlagsSP
 from ..host_types import LateralController
 from . import host
@@ -16,6 +21,19 @@ LKA_ADDR = 0x3CA
 ANGLE = {"FordPrefLateralControl": 1}
 GRID_SPEEDS = range(10, 34)  # m/s: from where the panda's band check starts to highway speed
 GRID_LAT_ACCELS = (0.8, 1.5, 2.5)  # m/s^2: a gentle, a firm and a hard curve
+# curvature mode's predicted-curvature share, published; the simulation has no model, so the request is (1 - BLEND) x the
+# road's curvature, and at the higher curvatures the window around the measured curvature binds
+BLEND = 0.4
+PROFILE = {"custom_profile_curv": 1, "pc_blend_ratio_low_C_UI_curv": BLEND, "pc_blend_ratio_high_C_UI_curv": BLEND}
+SETTLE_FRAMES = int(round(2. / STEER_DT))  # steering frames the ramp up from zero may take to reach its target: 2 s
+
+
+def _target(sim, v: float, curvature: float) -> float:
+  """Where curvature mode's command settles in a steady curve: the request, clamped to the window of CURVATURE_ERROR
+  around the measured curvature, on CAN FD to the lateral acceleration cap, and to the signal's end of range."""
+  error = CarControllerParams.CURVATURE_ERROR
+  target = min(max((1 - BLEND) * curvature, curvature - error), curvature + error, CURVATURE_MAX)
+  return min(target, MAX_LATERAL_ACCEL / v ** 2) if sim.canfd else target
 
 
 def _sim(*args, **kwargs):
@@ -111,14 +129,24 @@ class TestClassicBehindThePanda(unittest.TestCase):
     finally:
       sim.close()
 
-  def _engage_in_the_curve(self, sim, v: float, curvature: float, steps: int = 100):
-    """Lateral off while the car already takes a steady curve, then on: the controller restarts from zero there."""
+  def _drive(self, sim, v: float, curvature: float, steps: int):
+    """steps 10 ms steps in a steady curve, the request following the road. Returns the steering frames the panda saw
+    and, for each, the curvature commanded, in wire steps."""
+    frames, commands = [], []
+    for _ in range(steps):
+      sent = sim.run(v, curvature, curvature)
+      frames += sent
+      commands += [round(sim.status.curvature * CURVATURE_TO_CAN)] * len(sent)
+    return frames, commands
+
+  def _engage_in_the_curve(self, sim, v: float, curvature: float, steps: int = 300):
+    """Lateral off while the car already takes a steady curve, then on: the controller restarts from zero there.
+    Returns _drive's frames and commands from the engagement on."""
     sim.set_panda_allowed(False)
     for _ in range(50):
       sim.run(v, curvature, curvature, lat_active=False)
     sim.set_panda_allowed(True)
-    for _ in range(steps):
-      sim.run(v, curvature, curvature)
+    return self._drive(sim, v, curvature, steps)
 
   def _steer_into_the_curve(self, sim, v: float, curvature: float):
     """Engaged on a straight, then into a steady curve the request follows, and 1 s in it."""
@@ -130,64 +158,88 @@ class TestClassicBehindThePanda(unittest.TestCase):
       k = curvature * min(1., i / 200.)
       sim.run(v, k, k)
 
+  def _assert_settles(self, sim, v: float, curvature: float, commands: list[int]):
+    """From SETTLE_FRAMES on, every command is the target (_target) to within two wire steps."""
+    target = round(_target(sim, v, curvature) * CURVATURE_TO_CAN)
+    self.assertGreater(len(commands), SETTLE_FRAMES)
+    self.assertTrue(all(abs(c - target) <= 2 for c in commands[SETTLE_FRAMES:]), (target, commands))
+
   def test_engage_in_a_curve_across_the_grid(self):
-    """Engaging while the car already takes a steady curve, 10-33 m/s at 0.8, 1.5 and 2.5 m/s^2: the ramp up from zero
-    keeps every frame inside the panda's step and stops at its window around the measured curvature (#8)."""
+    """Engaging while the car already takes a steady curve, 10-33 m/s at 0.8, 1.5 and 2.5 m/s^2: the panda refuses no
+    frame, no frame steps further than the down table's step at that speed, and within SETTLE_FRAMES the command is at
+    its target (#8)."""
     for car, module in ((CAR.FORD_F_150_MK14, F150_2021), (CAR.FORD_EXPLORER_MK6, EXPLORER)):
       for v in GRID_SPEEDS:
         for accel in GRID_LAT_ACCELS:
           with self.subTest(car=str(car), v=v, accel=accel):
-            sim = _sim(car, module, params=dict(FIRMWARE_OFF), path_angle=None)
+            sim = _sim(car, module, params=dict(FIRMWARE_OFF), published=dict(PROFILE), path_angle=None)
             try:
-              self._engage_in_the_curve(sim, v, accel / v ** 2)
-              self.assertEqual([f.step for f in sim.frames if not f.accepted], [])
-              self.assertEqual(sim.frames[-1].mode, 1)
+              curvature = accel / v ** 2
+              frames, commands = self._engage_in_the_curve(sim, v, curvature)
+              self.assertEqual([f.step for f in frames if not f.accepted], [])
+              down = interp(v, *BP_ANGLE_LIMITS.ANGLE_RATE_LIMIT_DOWN) * CURVATURE_TO_CAN
+              self.assertLessEqual(max(abs(b - a) for a, b in zip([0] + commands, commands, strict=False)), down + 1)
+              self._assert_settles(sim, v, curvature, commands)
             finally:
               sim.close()
 
+  def test_engage_inside_the_window_steps_on_the_up_table(self):
+    """Engaging at 30 m/s on a curve whose measured curvature is within CURVATURE_ERROR (0.002 1/m) of zero: zero is
+    already inside the panda's band, so the command climbs on the up table as before #8, never further per frame."""
+    v = 30.
+    up = interp(v, *BP_ANGLE_LIMITS.ANGLE_RATE_LIMIT_UP) * CURVATURE_TO_CAN
+    for car, module in ((CAR.FORD_F_150_MK14, F150_2021), (CAR.FORD_EXPLORER_MK6, EXPLORER)):
+      for accel in (0.8, 1.5):
+        with self.subTest(car=str(car), accel=accel):
+          sim = _sim(car, module, params=dict(FIRMWARE_OFF), published=dict(PROFILE), path_angle=None)
+          try:
+            curvature = accel / v ** 2
+            self.assertLess(curvature, CarControllerParams.CURVATURE_ERROR)
+            frames, commands = self._engage_in_the_curve(sim, v, curvature)
+            self.assertEqual([f.step for f in frames if not f.accepted], [])
+            self.assertLessEqual(max(b - a for a, b in zip([0] + commands, commands, strict=False)), up + 1e-6)
+            self._assert_settles(sim, v, curvature, commands)
+          finally:
+            sim.close()
+
   def test_held_turn_in_a_curve_across_the_grid(self):
     """Steering in a steady curve, the driver takes the wheel, winds it past 45 degrees and holds it for the latch time,
-    then lets go, 10-33 m/s at 0.8, 1.5 and 2.5 m/s^2: the reset sends the inactive frame, and the ramp back up from zero
-    after it keeps every frame inside the panda's step (#8)."""
+    then lets go, 10-33 m/s at 0.8, 1.5 and 2.5 m/s^2: the reset sends the inactive frame, the panda refuses no frame,
+    and within SETTLE_FRAMES of the release the command is at its target (#8)."""
     for v in GRID_SPEEDS:
       for accel in GRID_LAT_ACCELS:
         with self.subTest(v=v, accel=accel):
-          sim = _sim(CAR.FORD_F_150_MK14, F150_2021, params=dict(FIRMWARE_OFF), path_angle=None)
+          sim = _sim(CAR.FORD_F_150_MK14, F150_2021, params=dict(FIRMWARE_OFF), published=dict(PROFILE), path_angle=None)
           try:
             curvature = accel / v ** 2
             self._steer_into_the_curve(sim, v, curvature)
             sim.steering_angle, sim.steering_torque = 10., 3.  # the driver takes the wheel and winds it through the angle
-            for _ in range(20):
-              sim.run(v, curvature, curvature)
+            self._drive(sim, v, curvature, 20)
             sim.steering_angle = HUMAN_TURN_ANGLE_DEG + 15.
-            during = []
-            for _ in range(int(round((HUMAN_TURN_HOLD_S + 0.5) / DT_CTRL))):
-              during += sim.run(v, curvature, curvature)
+            during, _ = self._drive(sim, v, curvature, int(round((HUMAN_TURN_HOLD_S + 0.5) / DT_CTRL)))
             sim.steering_angle, sim.steering_torque = 0., 0.
-            after = []
-            for _ in range(200):
-              after += sim.run(v, curvature, curvature)
+            _, after = self._drive(sim, v, curvature, 300)
             self.assertEqual(during[-1].mode, 0, "no reset while the driver turned")
             self.assertEqual([f.step for f in sim.frames if not f.accepted], [])
-            self.assertEqual(after[-1].mode, 1)
+            self._assert_settles(sim, v, curvature, after)
           finally:
             sim.close()
 
   def test_a_refused_frame_costs_one_frame(self):
-    """A steering frame the panda refuses mid-curve leaves its last command at zero: the controller restarts from zero
-    too, so the next frame is accepted and steering carries on (#8)."""
+    """A steering frame refused mid-curve (by the panda's curvature check: its last command goes to zero): it is the
+    only refused frame, and within SETTLE_FRAMES the command is back at its target (#8)."""
     for v in (14., 20., 30.):
       with self.subTest(v=v):
-        sim = _sim(CAR.FORD_F_150_MK14, F150_2021, params=dict(FIRMWARE_OFF), path_angle=None)
+        sim = _sim(CAR.FORD_F_150_MK14, F150_2021, params=dict(FIRMWARE_OFF), published=dict(PROFILE), path_angle=None)
         try:
           curvature = 1.5 / v ** 2
           self._steer_into_the_curve(sim, v, curvature)
           sim.refuse_next_steering = True
-          for _ in range(200):
-            sim.run(v, curvature, curvature)
-          refused = [i for i, f in enumerate(sim.frames) if not f.accepted]
-          self.assertEqual(len(refused), 1)
-          self.assertTrue(all(f.accepted and f.mode == 1 for f in sim.frames[refused[0] + 1:]))
+          frames, commands = self._drive(sim, v, curvature, 300)
+          refused = [i for i, f in enumerate(frames) if not f.accepted]
+          self.assertEqual(refused, [0])
+          self.assertTrue(all(f.mode == 1 for f in frames))
+          self._assert_settles(sim, v, curvature, commands[1:])
         finally:
           sim.close()
 
