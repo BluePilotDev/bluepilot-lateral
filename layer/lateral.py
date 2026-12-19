@@ -143,7 +143,9 @@ class BluePilotLateral(PathController):
         # core's ledger of returned frames at the same frame
         self._restart_on_rise(self._steering_tx_blocked)  # ...check for a refusal now (path-angle rows use the ledger instead)
     msgs, commanded = super().step_lateral(CC, CS)  # run firmware control (core/carcontroller_ext.py)
-    measured = -CS.out.yawRate / max(CS.out.vEgoRaw, 0.1)  # measured curvature = yaw rate / speed
+    yaw_rate_meas = getattr(CS, "yaw_rate_meas", None)  # the host's 0x077 sample (compensated yaw rate), if it reads it
+    yaw_rate = CS.out.yawRate if yaw_rate_meas is None else yaw_rate_meas  # else the body yaw rate
+    measured = -yaw_rate / max(CS.out.vEgoRaw, 0.1)  # measured curvature = yaw rate / speed
     self.health.update(self.state, self.pscm_status)  # health check
     at_limit = self.state in REQUEST_STATES and self.pscm_limit == PSCM_LIMIT_REACHED  # at the torque limit while steering?
     self._limit_frames = self._limit_frames + 1 if at_limit else 0  # count steering frames in a row at the limit
