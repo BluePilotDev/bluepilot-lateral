@@ -45,6 +45,7 @@ from ...car.ford.values import FordFlags  # Ford's car flags (CAN vs CAN FD, etc
 from ..can import fordcan_ext  # builds the CAN messages (LateralMotionControl / LateralMotionControl2)
 from ..host_types import RequestState  # the request states (off, requesting, active, driver_turn...) shown in the UI and log
 from .human_turn import HumanTurnDetector  # the "driver is making their own turn" latch
+from .lane_change_smoother import LaneChangeSmoother  # eases the start of a lane change (BlueCruise's shape)
 # the limits module: unit conversions, the panda's gain curves and bounds, the window the panda allows, and the
 # trackers (Copies, Ledger) that mirror the panda's internal state
 from .limits import (CURVATURE_TO_CAN, GAIN_CURVES, PANDA_BOUNDS, PATH_ANGLE_TO_CAN, STEER_DT, Copies, Ledger, curvature_band,
@@ -116,6 +117,9 @@ class PathController:
     # the core's two inputs besides the car's control and state, set before each frame (layer/lateral.py):
     # set each frame by layer/lateral.py from the panda's state
     self.panda_lateral_allowed = True  # every panda allows lateral control
+    # set each frame by layer/lateral.py from the host's lane change state: a lane change is in progress
+    self.lane_change = False
+    self.lane_change_smoother = LaneChangeSmoother()  # softens the request while a lane change is in progress
     # send one inactive frame: the panda refused a steering frame, so it restarts from zero and the controller doesn't
     # know where the panda's last command is; the inactive frame restarts both from zero
     self._restart = False  # set when the panda refused a frame: send one inactive (mode 0) frame to resync to zero
@@ -245,7 +249,8 @@ class PathController:
     engaging = requesting and self._was_inactive and self.row.takes_frame_at_once
     self._was_inactive = not requesting  # remember for next frame
     request = float(CC.actuators.curvature)  # openpilot's curvature setpoint (1/m)
-    want_request = request  # the copy we will clamp
+    # during a lane change, build the request at BlueCruise's pace (core/lane_change_smoother.py); unchanged otherwise
+    want_request = self.lane_change_smoother.update(request, float(CS.out.vEgoRaw), self.lane_change, requesting)
     v_ego = max(CS.out.vEgoRaw, 1.0)  # speed, at least 1 m/s so we never divide by zero
     self._v_ego = float(CS.out.vEgoRaw)  # raw speed for the log
     lat_accel_limit = self._lat_accel_limit(v_ego)  # lateral acceleration ceiling for this speed

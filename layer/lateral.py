@@ -106,6 +106,8 @@ class BluePilotLateral(PathController):
     elif self._init_hold > 0:  # waiting...
       self._init_hold -= 1  # ...count down
     self.panda_lateral_allowed = bool(inputs.pandaLateralAllowed) and self._init_hold == 0  # steering allowed = the panda allows it AND the wait is over
+    # a lane change is in progress (laneChangeStarting 2 or laneChangeFinishing 3): the core eases its start
+    self.lane_change = int(inputs.laneChangeState) in (2, 3)
     # only a refused steering frame restarts and counts: a refused button press leaves the panda's last command as it is
     # (the panda's own count names no message, so it is not used where the car state counts the returned steering
     # frames: a refused frame whose return is lost leaves the panda's last command at zero, and the next frame is
