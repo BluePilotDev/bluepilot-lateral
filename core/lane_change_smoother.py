@@ -33,9 +33,12 @@ ROAD_TAU = 1.0  # s: the road's own curve is the request averaged over about thi
 
 
 class LaneChangeSmoother:
-  """Called once per steering frame (STEER_DT) with the planner's curvature; returns the curvature to steer for."""
+  """Called once per frame (dt, by default a steering frame, STEER_DT) with the planner's curvature; returns the
+  curvature to steer for. The host runs it on its own plan (openpilot's controlsd, every DT_CTRL), so that what it
+  steers for and what it checks the car against are the same eased curve."""
 
-  def __init__(self):
+  def __init__(self, dt: float = STEER_DT):
+    self.dt = dt
     self.reset()
 
   def reset(self) -> None:
@@ -59,7 +62,7 @@ class LaneChangeSmoother:
     want = request * v2  # the request as lateral acceleration, m/s^2
     changing = lane_change and v_ego >= LANE_CHANGE_SPEED_MIN
     if not changing:  # the road's own curve: the request, averaged (a lane change's own push is left out)
-      self._road = want if self._road is None else self._road + (want - self._road) * min(1., STEER_DT / ROAD_TAU)
+      self._road = want if self._road is None else self._road + (want - self._road) * min(1., self.dt / ROAD_TAU)
     if changing and not self._in_change:  # the lane change starts: remember the road's curve
       self._base = self._road if self._road is not None else want
       self._cap = abs(self._base) < STRAIGHT_ACCEL
@@ -78,7 +81,7 @@ class LaneChangeSmoother:
         side = (excess > 0) - (excess < 0)
         if abs(excess) > LANE_CHANGE_ACCEL_CAP:
           # time beyond the cap on one side without a break: the push and the straightening back are two sides
-          self._over = (self._over if side == self._over_side else 0.) + STEER_DT
+          self._over = (self._over if side == self._over_side else 0.) + self.dt
           self._over_side = side
           if self._over >= CAP_RELEASE_TIME:
             self._cap = False  # a curve is asking for it: let it go
@@ -87,9 +90,9 @@ class LaneChangeSmoother:
       target = want
       if self._cap:
         target = min(max(want, self._base - LANE_CHANGE_ACCEL_CAP), self._base + LANE_CHANGE_ACCEL_CAP)
-      step = LANE_CHANGE_JERK * STEER_DT
+      step = LANE_CHANGE_JERK * self.dt
     else:
-      target, step = want, RELEASE_JERK * STEER_DT
+      target, step = want, RELEASE_JERK * self.dt
     out = min(max(target, last - step), last + step)
     if not changing and abs(out - want) <= CAUGHT_UP:  # caught up: pass through from here on
       self._last = None

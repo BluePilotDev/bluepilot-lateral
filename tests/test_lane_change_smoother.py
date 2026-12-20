@@ -4,9 +4,6 @@ from ..core.lane_change_smoother import (
   CAP_RELEASE_TIME, LANE_CHANGE_ACCEL_CAP, LANE_CHANGE_JERK, LANE_CHANGE_SPEED_MIN, RELEASE_JERK, LaneChangeSmoother,
 )
 from ..core.limits import STEER_DT
-from ..host_types import LateralInputs, PscmState
-from .harness import LIGHTNING, car_control, car_state, controller, pscm_status
-from ...car.ford.values import CAR
 
 V = 30.  # m/s, highway speed
 V2 = V * V
@@ -87,29 +84,14 @@ class TestLaneChangeSmoother(unittest.TestCase):
     for o in out:
       self.assertLessEqual(abs(o), max(abs(x) for x in reqs) + 1e-9)
 
-
-class TestOnTheLightning(unittest.TestCase):
-  """Through the controller, on the Lightning's row with Database Tuning on."""
-
-  def frames(self, lane_change_state, n=10):
-    bp = controller(CAR.FORD_F_150_LIGHTNING_MK1, LIGHTNING)
-    out = []
-    for k in range(n):
-      bp.update(LateralInputs(laneChangeState=lane_change_state))
-      request = 0. if k == 0 else 0.7 / V2
-      _, commanded = bp.step_lateral(car_control(True, request), car_state(V, -request * V, pscm_status(PscmState.active)))
-      out.append(commanded * V2)  # what the module steers for: curvature plus path angle in its gain
-    return out
-
-  def test_a_lane_change_starts_gently(self):
-    plain, eased = self.frames(0), self.frames(2)
-    self.assertLess(eased[4], plain[4] - 0.2)  # 0.2 s in: well behind the plain request (the panda's own jerk step)
-    self.assertGreater(eased[4], 0.)
-    steps = [b - a for a, b in zip(eased, eased[1:], strict=False)]
-    self.assertLessEqual(max(steps), LANE_CHANGE_JERK * STEER_DT + 0.02)  # the module's rounding
-
-  def test_lane_keeping_is_unchanged(self):
-    self.assertEqual(self.frames(0), self.frames(1))  # preLaneChange: not changing lanes yet
+  def test_its_pace_is_per_second_whatever_the_frame_time(self):
+    # openpilot's controlsd runs it every 10 ms: the same lane change builds as fast per second as at STEER_DT
+    fine = LaneChangeSmoother(dt=0.01)
+    k = round(STEER_DT / 0.01)
+    coarse = drive(LaneChangeSmoother(), [0.] + [0.7] * 6)
+    eased = [o for i, o in enumerate(drive(fine, [0.] + [0.7] * (6 * k))) if i == 0 or i % k == 0]
+    for a, b in zip(coarse, eased, strict=True):
+      self.assertAlmostEqual(a, b, places=6)
 
 
 if __name__ == "__main__":
