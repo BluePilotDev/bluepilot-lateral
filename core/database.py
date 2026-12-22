@@ -1,0 +1,104 @@
+"""BluePilot's database as a file (HOSTS.md, "The downloaded database"): CI exports core/module_tables.py's rows to
+JSON on this repo's `database` branch, one file per bound count, and a host may hand the library a downloaded one at
+car start. The library uses it in place of its own rows only when the file is whole, for this build's format and
+bound count, names only bounds this build has, agrees with the panda's tables as the build's own rows must, and is
+newer than the build (the build's own database is among the ones published before it). Otherwise the build's own.
+
+Standard library and module_tables only, so CI runs the export from this repo alone:
+  python3 -m bluepilot_lateral.core.database <out dir> --commit <sha> --date <iso date> [--history <history.json>]
+"""
+import argparse
+import hashlib
+import json
+import types
+from dataclasses import asdict, dataclass, fields, is_dataclass
+from pathlib import Path
+from typing import get_args, get_origin
+
+from . import module_tables as M
+from .module_tables import ModuleRow
+
+FORMAT = 1  # the file's layout: bumped whenever ModuleRow's fields change (tests/test_database.py)
+FIRST_BOUND_COUNT = 16  # the bound count of the first build that reads a downloaded database: files start here
+BUILT_IN, DOWNLOADED = "built-in", "downloaded"  # Database.source
+
+
+@dataclass(frozen=True)
+class Database:
+  """The rows one car start matches against, and where they came from."""
+  rows: tuple[ModuleRow, ...]
+  hash: str                # of the full database the rows come from (database_hash)
+  source: str = BUILT_IN   # BUILT_IN or DOWNLOADED
+  commit: str = ""         # a downloaded one's library commit
+  date: str = ""           # and that commit's date
+  reason: str = ""         # why a file given was not used; "" when none was given or it was used
+
+
+def rows_json(rows) -> list:
+  """The rows as JSON values: every field of every row, nested tables in full."""
+  return [asdict(r) for r in rows]
+
+
+def database_hash(rows) -> str:
+  """SHA-256 of the rows' canonical JSON: the same rows give the same hash on every machine."""
+  return hashlib.sha256(json.dumps(rows_json(rows), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def file_name(bound_count: int = len(M.PANDA_BOUNDS)) -> str:
+  """The file for a build with this many bounds, relative to the `database` branch's root."""
+  return f"v{FORMAT}/{bound_count}.json"
+
+
+HISTORY = "history.json"  # every database hash published, oldest first
+
+BUILT_IN_DATABASE = Database(M.ROWS, database_hash(M.ROWS))  # this build's own, hashed when the library loads
+
+
+def _decode(tp, value):
+  """value (parsed JSON) as type tp, exactly: a record needs every field and no other, numbers stay numbers."""
+  if is_dataclass(tp):
+    names = [f.name for f in fields(tp)]
+    if not isinstance(value, dict) or set(value) != set(names):
+      raise ValueError(f"{tp.__name__} fields")
+    return tp(**{f.name: _decode(f.type, value[f.name]) for f in fields(tp)})
+  origin, args = get_origin(tp), get_args(tp)
+  if origin is types.UnionType:  # X | None
+    return None if value is None else _decode(next(a for a in args if a is not type(None)), value)
+  if origin is tuple:
+    items = [args[0]] * len(value) if args[-1] is Ellipsis and isinstance(value, list) else list(args)
+    if not isinstance(value, list) or len(value) != len(items):
+      raise ValueError("list")
+    return tuple(_decode(t, v) for t, v in zip(items, value, strict=True))
+  if tp is float and type(value) in (int, float):
+    return float(value)
+  if type(value) is not tp:
+    raise ValueError(f"{tp.__name__} expected")
+  return value
+
+
+def read_database(path) -> Database:
+  """The database a car start uses: the file at path when usable, else the build's own with the reason."""
+  data = json.loads(Path(path).read_text())
+  rows = tuple(_decode(ModuleRow, r) for r in data["rows"])
+  return Database(rows, data["hash"], DOWNLOADED, data["commit"], data["date"])
+
+
+def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS, bounds=M.PANDA_BOUNDS) -> list[str]:
+  """Write one file per bound count from FIRST_BOUND_COUNT to this build's, each with the rows that name a bound it
+  has, a SHA-256 beside each, and the history with this database added. Returns that history. A database that is
+  already the last one published writes nothing."""
+  out = Path(out_dir)
+  new = database_hash(rows)
+  if history and history[-1] == new:
+    return history
+  earlier = [h for h in history if h != new]
+  for count in range(FIRST_BOUND_COUNT, len(bounds) + 1):
+    text = json.dumps({"format": FORMAT, "bounds": count, "commit": commit, "date": date, "hash": new, "earlier": earlier,
+                       "rows": rows_json(r for r in rows if r.panda_bound <= count)}, indent=1, sort_keys=True) + "\n"
+    path = out / file_name(count)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.with_name(path.name + ".sha256").write_text(f"{hashlib.sha256(text.encode()).hexdigest()}  {path.name}\n")
+  history = [*history, new]
+  (out / HISTORY).write_text(json.dumps(history, indent=1) + "\n")
+  return history
