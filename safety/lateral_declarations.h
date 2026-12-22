@@ -59,7 +59,7 @@ typedef struct {
 // d = 0.28 * v_kph * T ahead, with T never under preview_time_min once it is running and at
 // preview_time_at_start when it starts, takes d_high where d is past it and else
 // at least d_low (as the modules steer), and steers for K2(d) per radian of path angle, linear between the
-// points of its table (the distance axis is the same on every module with a path-angle row, generated:
+// points of its table (the distance axis is the same on every module with a path-angle row:
 // ford_gain_curves.h). Each distance point is
 // the least of itself and every later one, so the gain never rises with speed. core/limits.py
 // GainCurve is the same.
@@ -68,11 +68,11 @@ typedef struct FordBpGainCurve {
   float path_angle_rate;                  // rad/s: the same for the path angle signal
   float preview_time_min;                 // s
   float preview_time_at_start;            // s: T when the module starts (its confirmed start-up)
-  float margin;                           // the bound over the module's gain: covers its rounding of its K2 table and the speed it steers by (generated)
+  float margin;                           // the bound over the module's gain: covers its rounding of its K2 table and the speed it steers by
   float curvature_max;                    // 1/m: the most curvature signal the module may be sent, so its preview time never
-                                          // falls to where its preview distance steps (generated; 1.0: none of its own)
+                                          // falls to where its preview distance steps (1.0: none of its own)
   float speeds[FORD_BP_GAIN_SPEEDS];      // km/h
-  float d_low[FORD_BP_GAIN_SPEEDS];       // m: the module's, or its d_high where its preview at T max reaches it (generated)
+  float d_low[FORD_BP_GAIN_SPEEDS];       // m: the module's, or its d_high where its preview at T max reaches it
   float d_high[FORD_BP_GAIN_SPEEDS];      // m
   float k2[FORD_BP_GAIN_DISTANCES];       // 1/m per rad
 } FordBpGainCurve;
@@ -80,7 +80,7 @@ typedef struct FordBpGainCurve {
 #define FORD_BP_LIMIT_SPEEDS 8  // points of a module's lateral acceleration limit by speed
 
 // BluePilot: one steering module's own lateral acceleration limit by speed in the mode BluePilot requests, confirmed
-// (ford_limit_tables.h, generated; core/limits.py LimitTable is the same): its speed axis from 0 km/h and the limit there,
+// (ford_limit_tables.h; core/limits.py LimitTable is the same): its speed axis from 0 km/h and the limit there,
 // falling or flat with speed. The panda's cap on CAN FD for a car whose row names it (ford.h ford_bp_lmc_tx).
 typedef struct FordBpLimitTable {
   float speeds[FORD_BP_LIMIT_SPEEDS];     // km/h, the first 0
@@ -91,7 +91,7 @@ typedef struct FordBpLimitTable {
 // flat past its end.
 static inline float ford_bp_limit_at(const FordBpLimitTable *table, float speed_kph);
 
-// BluePilot: one of the panda's bounds (ford_bounds.h, generated; core/module_tables.py PANDA_BOUNDS is the same), by
+// BluePilot: one of the panda's bounds (ford_bounds.h; core/module_tables.py PANDA_BOUNDS is the same), by
 // the number car init sends: a module's own gain curve (ford_gain_curves.h, 1-based; 0: path angle refused) and its own
 // CAN FD lateral acceleration table (ford_limit_tables.h, 1-based; 0: comma's cap).
 typedef struct {

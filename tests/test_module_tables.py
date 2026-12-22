@@ -1,4 +1,4 @@
-"""The table rows take every number of a module's own from core/module_tables.py, generated from the modules'
+"""The table rows take every number of a module's own from core/module_tables.py, read from the modules'
 own calibration, and type none of it."""
 import unittest
 
@@ -18,7 +18,7 @@ def _interp(x, xs, ys):
 
 
 def _table_for(row, tables):
-  """The generated table read from one of the row's pairs; the BC row's is the BD row's (its comment)."""
+  """The database table read from one of the row's pairs; the BC row's is the BD row's (its comment)."""
   pairs = set(row.modules) - NOT_READ or {("ML3V-14D003-BD", "ML34-14D007-EDL")}
   found = [t for t in tables if pairs & {(s.strategy, s.data_file) for s in t.sources}]
   return found[0] if len(found) == 1 else None
@@ -71,8 +71,8 @@ class TestModuleTables(unittest.TestCase):
       self.assertAlmostEqual(limit.lat_accel[-1], 0.0998535, places=7)
       self.assertEqual(limit.lat_accel[:-1], (3.0, 3.0, 3.0, 3.0, 2.5, 2.1999512, 2.0))
 
-  def test_rows_refer_to_the_generated_tables(self):
-    """Nothing of a module's own is typed in the table: each row holds the generated objects themselves."""
+  def test_rows_refer_to_the_database_tables(self):
+    """Nothing of a module's own is typed in the table: each row holds the database objects themselves."""
     for row in strategy.STRATEGY_TABLE:
       with self.subTest(row=row.vehicle):
         if row.preview is not None:
@@ -119,7 +119,7 @@ if __name__ == "__main__":
 
 
 class TestTableInvariants(unittest.TestCase):
-  """What every generated table must hold, whatever a regeneration brings: no lateral acceleration limit above comma's
+  """What every table must hold, whatever row is added: no lateral acceleration limit above comma's
   cap, no part number a prefix of another in one lookup, and the panda's tables as many as the controller's."""
 
   def test_no_lateral_acceleration_limit_above_commas_cap(self):

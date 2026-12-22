@@ -1,7 +1,7 @@
 /**
- * BluePilot: the panda's bounds (ford.h ford_bp_init). Generated with core/module_tables.py PANDA_BOUNDS: do not edit by
- * hand. The comment wording in this repo was adjusted by hand; the generator is to be brought in line (#68).
- * tests/test_limits.py pins it to core/module_tables.py, and tests/test_safety_param_bits.py pins every number to
+ * BluePilot: the panda's bounds (ford.h ford_bp_init). Maintained by hand with core/module_tables.py PANDA_BOUNDS; that
+ * file names the (F188, F10A) pairs and the SHA-256 each bound's curve and table come from, and how a row gets in (its
+ * header). tests/test_limits.py pins it to core/module_tables.py, and tests/test_safety_param_bits.py pins every number to
  * the pair it was first given: a number is never reused or renumbered.
  *
  * Car init sends one number (startup bits 7-11, values_ext FordSafetyFlagsSP.BP_BOUND; 0: none). Each number names one

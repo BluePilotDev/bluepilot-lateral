@@ -134,7 +134,7 @@ class TestLimits(unittest.TestCase):
         self.assertIsNone(window(0, 0, v, True, curve, limits.Copies()).wide)
 
   def test_bounds_are_the_pandas(self):
-    """core/limits.py PANDA_BOUNDS against the generated safety/ford_bounds.h, number for number in the order ford_bp_init
+    """core/limits.py PANDA_BOUNDS against safety/ford_bounds.h, number for number in the order ford_bp_init
     reads them; each names a curve and a table the panda has, and each row's bound is its own curve and table."""
     import re
     from pathlib import Path
@@ -149,7 +149,7 @@ class TestLimits(unittest.TestCase):
       self.assertEqual(limits.PANDA_BOUNDS.get(row.panda_bound, (0, 0)), (row.panda_gain_curve, row.panda_limit), row.vehicle)
 
   def test_limit_tables_are_the_pandas(self):
-    """core/limits.py LIMIT_TABLES against the generated safety/ford_limit_tables.h, table for table in the order
+    """core/limits.py LIMIT_TABLES against safety/ford_limit_tables.h, table for table in the order
     ford_bp_init picks them by a bound's index; each row's table is its own module's confirmed limit (or comma's cap
     where it has none), and only rows whose module is confirmed name one."""
     import re
@@ -206,9 +206,9 @@ class TestLimits(unittest.TestCase):
     self.assertEqual(limits.max_lateral_accel(True, ba.panda_limit, 30.), limits.MAX_LATERAL_ACCEL)
 
   def test_gain_curves_are_the_pandas(self):
-    """core/limits.py GAIN_CURVES, GAIN_D_AXIS and the module rates against the generated
+    """core/limits.py GAIN_CURVES, GAIN_D_AXIS and the module rates against
     safety/ford_gain_curves.h, curve for curve, in the order ford_bp_init picks them by the startup bits, and
-    each curve made from its module's generated numbers (core/module_tables.py)."""
+    each curve made from its module's numbers (core/module_tables.py)."""
     import re
     from pathlib import Path
     safety = Path(__file__).resolve().parents[1] / "safety"

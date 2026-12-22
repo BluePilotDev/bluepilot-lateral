@@ -6,7 +6,7 @@
 #pragma once
 
 #include "../safety/lateral_declarations.h"  // declarations
-#include "../safety/ford_gain_curves.h"  // the generated gain curves
+#include "../safety/ford_gain_curves.h"  // the modules' gain curves
 
 // the panda's tracked state (ranges of the module's copies, last command, timers) is BP_HOST_STATE.path_check (ford_state.h)
 
@@ -53,11 +53,11 @@ static inline float ford_bp_interpolate(const float xs[], const float ys[], int 
 // core/limits.py path_angle_gain_max is the same curve.
 // the largest path angle gain this module can have at this speed (with margin); 0 = no path angle
 static inline float ford_bp_path_angle_gain_max(float speed) {
-  // the distance axis of every module's K2 table, m (generated: ford_gain_curves.h)
+  // the distance axis of every module's K2 table, m (ford_gain_curves.h)
   static const float BP_GAIN_D_AXIS[FORD_BP_GAIN_DISTANCES] = FORD_BP_GAIN_D_AXIS_INIT;  // distance axis of the K2 tables
   static const float BP_KPH_PER_MPS = 3.6;  // m/s to km/h
   static const float BP_PREVIEW_M_PER_KPH_S = 0.28;  // the modules' own d = 0.28 * v_kph * T
-  // the module's own gain with its curve's margin, the least that covers every row on the curve (generated,
+  // the module's own gain with its curve's margin, the least that covers every row on the curve (per curve,
   // ford_gain_curves.h): the module's own rounding of its K2 table (0.45 % at most on BD, confirmed; none
   // beyond rounding on the older-library modules) and the speed it steers by (on BD up to 1/64 km/h and one sample's age under this
   // one, confirmed; 6 % on the modules where that was not confirmed), rounded up to the hundredth
@@ -221,7 +221,7 @@ static inline bool ford_bp_path_cmd_checks(int desired_curvature, int desired_pa
     // *** signal ranges ***
     violation |= safety_max_limit_check(desired_curvature, base->max_curvature, -base->max_curvature);  // curvature within the signal range
     violation |= safety_max_limit_check(desired_path_angle, limits->max_path_angle, -limits->max_path_angle);  // path angle within the signal range
-    // and the most curvature signal this module may be sent (generated: ford_gain_curves.h curvature_max). Its preview
+    // and the most curvature signal this module may be sent (ford_gain_curves.h curvature_max). Its preview
     // time falls with its copy of the curvature signal, which moves only toward the frames; where its preview distance
     // steps as that time falls past a point (BC with PL3V-14D007-CB: its gain steps at once, confirmed), the signal
     // is held so its time never gets there (core/limits.py window)

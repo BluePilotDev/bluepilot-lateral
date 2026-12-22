@@ -17,9 +17,9 @@ class TestStrategyTable(unittest.TestCase):
     self.assertIsNotNone(m.plan.preview)
 
   def test_path_angle_is_on_only_where_the_whole_steering_step_was_executed(self):
-    """Path angle is one generated switch per row: on only where the row's whole lateral
+    """Path angle is one switch per row (module_tables.ModuleRow.path_angle): on only where the row's whole lateral
     step was confirmed against the module (ModuleRow.path_angle_run says what was), with its preview and the T its
-    start-up leaves; off on every other row and on the fallback. A row turns on by naming that in its generated row."""
+    start-up leaves; off on every other row and on the fallback. A row turns on by naming that in its database row."""
     for row, r in zip(strategy.STRATEGY_TABLE, M.ROWS, strict=True):
       self.assertEqual(row.vehicle, r.vehicle)
       self.assertEqual(row.uses_path_angle, bool(r.path_angle_run) and r.preview is not None and r.t_start is not None, row.vehicle)
@@ -82,7 +82,7 @@ class TestStrategyTable(unittest.TestCase):
     for data_file in ("SL34-14D007-ECD", "SL34-14D007-BCD", "SL34-14D007-CCD", "SL34-14D007-BAD", "SL34-14D007-EFD", "SL34-14D007-EAD",
                       "TL34-14D007-BCA", "TL34-14D007-BDA"):
       self.assertEqual(match_strategy(PscmIdentity("RL14-14D003-AC", data_file)).level, SupportLevel.full)
-    # each read from its own file when the tables were generated, and equal to its row number for number: the row, not the fallback
+    # each read from its own file, and equal to its row number for number: the row, not the fallback
     for strategy_part, data_file, sibling in (("RL14-14D003-AC", "SL34-14D007-EBD", "SL34-14D007-ECD"),
                                               ("RL14-14D003-AC", "SL34-14D007-EED", "SL34-14D007-ECD"),
                                               ("ML3V-14D003-BD", "ML34-14D007-EAL", "ML34-14D007-EDL"),
@@ -581,9 +581,9 @@ class TestStrategyTable(unittest.TestCase):
     self.assertEqual(match_strategy(PscmIdentity("KK21-14D003-AL", "LK41-14D007-AH")).reason, strategy.UNKNOWN_STRATEGY)
 
   def test_no_module_number_is_typed(self):
-    """Every pair, table, rate and start time the library or the panda uses is an object of the generated files
-    (core/module_tables.py, safety/ford_gain_curves.h), generated outside this repo from each module's own
-    calibration and the confirmed results: the rows are the generated rows, strategy.py types no data file and no strategy outside the
+    """Every pair, table, rate and start time the library or the panda uses is an object of the database files
+    (core/module_tables.py, safety/ford_gain_curves.h), read from each module's own calibration and the confirmed
+    results: the rows are the database rows, strategy.py types no data file and no strategy outside the
     support row's superseded levels, and neither layer types a module's start time."""
     import pathlib
     import re
@@ -642,7 +642,7 @@ class TestStrategyTable(unittest.TestCase):
 
   def test_each_rows_evidence_level(self):
     """The level of what each row rests on (confirmed: confirmed against the module itself before any drive; read:
-    taken from its own calibration, not yet confirmed; unread: no file held), generated with the row: data only, the
+    taken from its own calibration, not yet confirmed; unread: no file held), written with the row: data only, the
     path angle switch is its own input."""
     expect = {"F-150 2021-23": "confirmed", "Ranger 2024-25": "confirmed", "Mustang 2024": "confirmed",
               "Explorer 2020-24": "confirmed",  # its lateral step confirmed against the module
@@ -698,7 +698,7 @@ class TestStrategyTable(unittest.TestCase):
   def test_older_library_previews(self):
     """The older library's rows at points a model of each module gives: preview distance on a straight and in a curve that takes the preview time
     to its minimum."""
-    # the generated previews, whether or not their row has path angle on
+    # the database previews, whether or not their row has path angle on
     rows = {"M1MC": Preview.from_module(M.PREVIEW_EXPLORER_2020, 0.), "RB3C": Preview.from_module(M.PREVIEW_RANGER, 5.),
             "NZ6C": Preview.from_module(M.PREVIEW_MAVERICK_2022, 5.)}
     cases = (  # row, km/h, curvature, distance
