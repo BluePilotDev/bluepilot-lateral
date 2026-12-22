@@ -4,8 +4,9 @@ car start. The library uses it in place of its own rows only when the file is wh
 bound count, names only bounds this build has, agrees with the panda's tables as the build's own rows must, and is
 newer than the build (the build's own database is among the ones published before it). Otherwise the build's own.
 
-Standard library and module_tables only, so CI runs the export from this repo alone:
-  python3 -m bluepilot_lateral.core.database <out dir> --commit <sha> --date <iso date> [--history <history.json>]
+The standard library, module_tables and host_types only, so CI runs the export from this repo alone, into a checkout
+of the `database` branch (it adds to the history.json there):
+  python3 -m bluepilot_lateral.core.database <out dir> --commit <sha> --date <iso date>
 """
 import argparse
 import hashlib
