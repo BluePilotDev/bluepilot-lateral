@@ -66,10 +66,10 @@ def _decode(tp, value):
   if origin is types.UnionType:  # X | None
     return None if value is None else _decode(next(a for a in args if a is not type(None)), value)
   if origin is tuple:
-    items = [args[0]] * len(value) if args[-1] is Ellipsis and isinstance(value, list) else list(args)
-    if not isinstance(value, list) or len(value) != len(items):
-      raise ValueError("list")
-    return tuple(_decode(t, v) for t, v in zip(items, value, strict=True))
+    if not isinstance(value, list):
+      raise ValueError("list expected")
+    items = [args[0]] * len(value) if args[-1] is Ellipsis else args
+    return tuple(_decode(t, v) for t, v in zip(items, value, strict=True))  # strict: a pair of two, never one or three
   if tp is float and type(value) in (int, float):
     return float(value)
   if type(value) is not tp:

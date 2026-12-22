@@ -97,7 +97,7 @@ class TestExport(unittest.TestCase):
     self.assertEqual(database.BUILT_IN_DATABASE.hash, database.database_hash(M.ROWS))
     self.assertRegex(database.BUILT_IN_DATABASE.hash, r"^[0-9a-f]{64}$")
     self.assertEqual(database.database_hash(tuple(M.ROWS)), database.database_hash(list(M.ROWS)))
-    preview = dataclasses.replace(M.ROWS[0].preview, k2=(0.197, *M.ROWS[0].preview.k2[1:]))
+    preview = dataclasses.replace(M.PREVIEW_F150_2021, k2=(0.197, *M.PREVIEW_F150_2021.k2[1:]))  # the first row's
     for changed in (dataclasses.replace(M.ROWS[0], preview=preview), dataclasses.replace(M.ROWS[0], basis="other")):
       self.assertNotEqual(database.database_hash((changed, *M.ROWS[1:])), database.BUILT_IN_DATABASE.hash)
     self.assertNotEqual(database.database_hash(M.ROWS[:-1]), database.BUILT_IN_DATABASE.hash)
@@ -106,15 +106,17 @@ class TestExport(unittest.TestCase):
 ROW17 = dataclasses.replace(M.ROWS[0], vehicle="new", pairs=(("ZZ9Z-14D003-AA", "ZZ9Z-14D007-AA"),))  # a new row on bound 1
 
 
+def file_data(rows=(*M.ROWS, ROW17), **header) -> dict:
+  """A file as export writes it for this build, newer than the build, with these rows; header: fields changed."""
+  data = {"format": database.FORMAT, "bounds": len(M.PANDA_BOUNDS), "commit": COMMIT, "date": DATE, "hash": "b" * 64,
+          "earlier": [EARLIER, database.BUILT_IN_DATABASE.hash], "rows": database.rows_json(rows)}
+  return data | header
+
+
 class TestRead(unittest.TestCase):
   """A file is used whole or not at all: anything wrong with it and the car start uses the build's own rows."""
   def setUp(self):
     self.path = Path(tempfile.mkdtemp()) / "16.json"
-
-  def file(self, rows=(*M.ROWS, ROW17), **header):
-    data = {"format": database.FORMAT, "bounds": len(M.PANDA_BOUNDS), "commit": COMMIT, "date": DATE, "hash": "b" * 64,
-            "earlier": [EARLIER, database.BUILT_IN_DATABASE.hash], "rows": database.rows_json(rows)}
-    return data | header
 
   def read(self, data):
     self.path.write_text(data if isinstance(data, str) else json.dumps(data))
@@ -130,7 +132,7 @@ class TestRead(unittest.TestCase):
     return db.reason
 
   def test_a_usable_file_replaces_the_built_in_rows_entirely(self):
-    db = self.read(self.file(rows=(ROW17,)))
+    db = self.read(file_data(rows=(ROW17,)))
     self.assertEqual((db.rows, db.hash, db.source, db.commit, db.date, db.reason), ((ROW17,), "b" * 64, database.DOWNLOADED, COMMIT, DATE, ""))
 
   def test_no_file_is_the_built_in_database(self):
@@ -144,11 +146,11 @@ class TestRead(unittest.TestCase):
     for text in ("", "{", "[]", "null", '"rows"', b"\xff".decode("latin-1")):
       with self.subTest(text=text):
         self.assertRefused(text)
-    self.assertRefused(json.dumps(self.file()).replace("2.0", "NaN", 1))  # not a number
-    self.assertRefused(json.dumps(self.file()).replace("2.0", "Infinity", 1))
+    self.assertRefused(json.dumps(file_data()).replace("2.0", "NaN", 1))  # not a number
+    self.assertRefused(json.dumps(file_data()).replace("2.0", "Infinity", 1))
 
   def test_a_missing_or_unknown_field_is_refused(self):
-    data = self.file()
+    data = file_data()
     for key in data:
       with self.subTest(missing=key):
         self.assertRefused({k: v for k, v in data.items() if k != key})
@@ -161,7 +163,7 @@ class TestRead(unittest.TestCase):
     self.assertRefused(data | {"rows": [row, *data["rows"][1:]]})
 
   def test_a_field_of_the_wrong_type_is_refused(self):
-    data = self.file()
+    data = file_data()
     first = data["rows"][0]
     for change in ({"panda_bound": True}, {"panda_bound": 1.0}, {"panda_bound": "1"}, {"path_angle": 1}, {"t_start": "2.0"},
                    {"vehicle": None}, {"pairs": [["ML3V-14D003-BD"]]}, {"pairs": "ML3V"}, {"limit": [1.0]},
@@ -176,19 +178,23 @@ class TestRead(unittest.TestCase):
     for change in ({"format": database.FORMAT + 1}, {"format": 0}, {"bounds": len(M.PANDA_BOUNDS) + 1},
                    {"bounds": len(M.PANDA_BOUNDS) - 1}):
       with self.subTest(change=change):
-        self.assertRefused(self.file(**change))
+        self.assertRefused(file_data(**change))
 
   def test_a_file_not_newer_than_the_build_is_refused(self):
     """Newer only when the build's own database is among those published before the file's."""
-    self.assertEqual(self.assertRefused(self.file(earlier=[EARLIER])), database.NOT_NEWER)
-    self.assertEqual(self.assertRefused(self.file(earlier=[])), database.NOT_NEWER)
+    self.assertEqual(self.assertRefused(file_data(earlier=[EARLIER])), database.NOT_NEWER)
+    self.assertEqual(self.assertRefused(file_data(earlier=[])), database.NOT_NEWER)
     # the build's own database published again (a revert): its own hash is never among its earlier ones
-    self.assertEqual(self.assertRefused(self.file(hash=database.BUILT_IN_DATABASE.hash, earlier=[EARLIER])), database.NOT_NEWER)
+    self.assertEqual(self.assertRefused(file_data(hash=database.BUILT_IN_DATABASE.hash, earlier=[EARLIER])), database.NOT_NEWER)
 
   def test_a_row_naming_a_bound_the_build_lacks_is_refused(self):
     for bound in (len(M.PANDA_BOUNDS) + 1, 32, -1):
       with self.subTest(bound=bound):
-        self.assertRefused(self.file(rows=(*M.ROWS, dataclasses.replace(ROW17, panda_bound=bound))))
+        self.assertRefused(file_data(rows=(*M.ROWS, dataclasses.replace(ROW17, panda_bound=bound))))
+    # -3 read as a position would be bound 13: no curve, the 2025 Explorer's limit table
+    explorer = dataclasses.replace(ROW17, path_angle=False, path_angle_run="", panda_curve=0, panda_limit=8, limit=M.LIMIT_EXPLORER_2025)
+    self.assertEqual(self.read(file_data(rows=(dataclasses.replace(explorer, panda_bound=13),))).source, database.DOWNLOADED)
+    self.assertRefused(file_data(rows=(dataclasses.replace(explorer, panda_bound=-3),)))
 
 
 if __name__ == "__main__":
@@ -202,7 +208,7 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
     self.path = Path(tempfile.mkdtemp()) / "16.json"
 
   def used(self, row) -> bool:
-    data = TestRead.file(self, rows=(*M.ROWS, row))
+    data = file_data(rows=(*M.ROWS, row))
     self.path.write_text(json.dumps(data))
     return database.read_database(self.path).source == database.DOWNLOADED
 
@@ -225,7 +231,7 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
     self.assertTrue(self.used(dataclasses.replace(ROW17, path_angle=False, path_angle_run="", panda_bound=4, panda_curve=0)))
 
   def test_a_path_angle_rows_preview_is_its_curves_in_every_number_the_panda_holds(self):
-    p = ROW17.preview
+    p = M.PREVIEW_F150_2021  # ROW17's
     for change in ({"k2": (0.197, *p.k2[1:])}, {"d_high": (16.0, *p.d_high[1:])}, {"d_low": (14.0, *p.d_low[1:])},
                    {"speeds_kph": (0.0, 16.0, *p.speeds_kph[2:])}, {"k2_distances": (11.0, *p.k2_distances[1:])},
                    {"t_min": 1.3}, {"curvature_rate": 0.004}, {"path_angle_rate": 0.2}):
@@ -238,7 +244,7 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
     self.assertTrue(self.used(dataclasses.replace(ROW17, t_start=M.PANDA_CURVES_T_START[0] + 0.1)))
 
   def test_a_rows_limit_is_its_panda_tables(self):
-    lim = ROW17.limit
+    lim = M.LIMIT_F150_2021  # ROW17's
     for change in ({"limit": dataclasses.replace(lim, lat_accel=(2.9, *lim.lat_accel[1:]))},
                    {"limit": dataclasses.replace(lim, speeds_kph=(0.0, 1.0, *lim.speeds_kph[2:]))},
                    {"limit": None}):
@@ -248,7 +254,7 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
     explorer = next(r for r in M.ROWS if r.panda_bound == 5)
     new = dataclasses.replace(explorer, vehicle="new", pairs=ROW17.pairs)
     self.assertTrue(self.used(new))
-    self.assertFalse(self.used(dataclasses.replace(new, limit=ROW17.limit)))
+    self.assertFalse(self.used(dataclasses.replace(new, limit=M.LIMIT_F150_2021)))
 
   def test_a_row_must_be_a_support_level_and_steered_rows_name_a_limit_table(self):
     for change in ({"level": "Full"}, {"level": ""}, {"ramp_type": 4}, {"ramp_type": -1}):
@@ -271,7 +277,7 @@ class TestCarStart(unittest.TestCase):
     strategy.use_database(None)
 
   def start(self, module, rows=(*M.ROWS, ROW17), path=True, **header):
-    self.path.write_text(json.dumps(TestRead.file(self, rows, **header)))
+    self.path.write_text(json.dumps(file_data(rows, **header)))
     CP, CP_SP = car_params(CAR.FORD_F_150_MK14, module), structs.CarParamsSP()
     init_ford_lateral_sp(CP, CP_SP, FIRMWARE | ({DATABASE_PARAM: str(self.path)} if path else {}))
     lateral = BluePilotLateral(CP, CP_SP, CANPacker(DBC), fordcan.CanBus(CP))
