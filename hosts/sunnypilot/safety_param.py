@@ -4,7 +4,7 @@ startup safety bits onto CarParamsSP. Its own module, so car init imports only w
 whole lateral.
 """
 from ....car import structs  # openpilot's message types
-from ...core.strategy import fill_from_last_answer, match_car  # the database lookup, and "reuse last answer"
+from ...core.strategy import fill_from_last_answer, match_car, use_database  # the database lookup, "reuse last answer", which database
 from ...core.values_ext import ford_lateral_flags, ford_safety_param  # the startup bits and host-only flags
 from ...host_types import SupportLevel  # support levels
 from ...params.manifest import startup_value  # read a setting as of car start
@@ -12,6 +12,8 @@ from ...params.manifest import startup_value  # read a setting as of car start
 # The param that holds what this car's steering module last answered (kept by BluePilot's openpilot side),
 # in sunnypilot's init params (sunnypilot/selfdrive/car/interfaces.py initialize_params)
 LAST_ANSWER_PARAM = "FordLateralSupport"
+# The path of a downloaded database (core/database.py), in the init params when the host keeps one (HOSTS.md)
+DATABASE_PARAM = "FordDatabasePath"
 
 
 # ===== called once at car start, after the firmware query =====
@@ -27,6 +29,8 @@ def init_ford_lateral_sp(CP: structs.CarParams, CP_SP: structs.CarParamsSP, para
   number from logged drives sets where it starts."""
   if CP.brand != 'ford':  # not a Ford...
     return  # ...nothing to do
+  # the database every lookup of this car start reads: a downloaded one the host keeps, when usable, or the build's own
+  use_database(params_dict.get(DATABASE_PARAM))
   # the steering module didn't answer its part numbers at this start: the ones it last answered on this car (VIN)
   fill_from_last_answer(CP, params_dict.get(LAST_ANSWER_PARAM))
   # with firmware control on: a module the table marks not supported (no lane centering in its software) runs dashcam

@@ -30,6 +30,7 @@ from dataclasses import dataclass, replace  # small fixed record types
 
 from ..host_types import SupportLevel  # support levels: supported / fallback / not supported...
 from . import module_tables as M  # the database tables
+from .database import BUILT_IN_DATABASE, BUILT_IN, Database, read_database  # a downloaded database, read at car start
 from .module_tables import ModuleLimit, ModulePreview  # record types for the module's lateral-acceleration limit and preview numbers
 
 # Ford part number: prefix-base-suffix, e.g. ML3V-14D003-BD. Every letter but I and O, W included (Ford's own records
@@ -359,6 +360,22 @@ def _row(r: M.ModuleRow) -> StrategyRow:
 
 STRATEGY_TABLE: tuple[StrategyRow, ...] = tuple(_row(r) for r in M.ROWS)  # the whole database, built once at import
 
+# The database this car start's lookups read (use_database): the build's own until a host hands car init a file
+_database: Database = BUILT_IN_DATABASE
+_downloaded_table: tuple[StrategyRow, ...] | None = None  # its table when downloaded; None: STRATEGY_TABLE
+
+
+# at car init, before any lookup: which database every lookup of this car start reads
+def use_database(path) -> Database:
+  """At car init, before the first lookup (HOSTS.md, "At car start"): the downloaded database at path when it is usable
+  (core/database.py read_database), else the build's own. Every match_car until the next car init reads it, so the
+  startup bits and the car controller, built in the same process, steer by the same row. No path: the build's own,
+  exactly as without this call. Returns the database, whose reason says why a file given was not used."""
+  global _database, _downloaded_table
+  _database = read_database(path)
+  _downloaded_table = None if _database.source == BUILT_IN else tuple(_row(r) for r in _database.rows)
+  return _database
+
 
 # the result of a lookup
 @dataclass(frozen=True)
@@ -368,6 +385,8 @@ class StrategyMatch:
   row: StrategyRow | None  # None: no row for these part numbers
   # why, in words (shown in Settings)
   reason: str              # why this level, for the support row and the log
+  # the database the row was looked up in: built in or downloaded, and a downloaded one's commit and date
+  database: Database = BUILT_IN_DATABASE
 
   @property  # (property)
   def level(self) -> SupportLevel:  # the support level: the row's, or fallback if none
@@ -411,8 +430,14 @@ def _superseded_reason(identity: PscmIdentity) -> str:
 
 # the lookup itself, in order:
 def match_strategy(identity: PscmIdentity, table: tuple[StrategyRow, ...] | None = None) -> StrategyMatch:
-  """The table row for a steering module: one of its exact pairs of strategy and data file, or none."""
-  table = STRATEGY_TABLE if table is None else table  # the real database unless a test passes another
+  """The table row for a steering module: one of its exact pairs of strategy and data file, or none. Looked up in
+  the database this car start uses (use_database) unless a test passes a table."""
+  if table is not None:
+    return _match(identity, table)
+  return replace(_match(identity, STRATEGY_TABLE if _downloaded_table is None else _downloaded_table), database=_database)
+
+
+def _match(identity: PscmIdentity, table: tuple[StrategyRow, ...]) -> StrategyMatch:
   if superseded := _superseded_reason(identity):  # replaced software: fallback, with the "update it" message
     return StrategyMatch(identity, None, superseded)  # (no row)
   if not identity.strategy or not identity.data_file:  # software or data file missing: fallback, "didn't answer"

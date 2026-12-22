@@ -8,7 +8,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from ..core import database, module_tables as M
+from ...can import CANPacker
+from ...car import structs
+from ...car.ford import fordcan
+from ...car.ford.values import CAR
+from ..core import database, module_tables as M, strategy
+from ..hosts.sunnypilot.lateral import BluePilotLateral
+from ..hosts.sunnypilot.safety_param import DATABASE_PARAM, init_ford_lateral_sp
+from .harness import CLASSIC, DBC, F150_2021, FIRMWARE, UNKNOWN, car_params, firmware_bits
 
 COMMIT, DATE = "0123456789abcdef0123456789abcdef01234567", "2026-12-22T12:00:00Z"
 EARLIER = "a" * 64  # a database published before this build's
@@ -224,3 +231,46 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
       self.assertFalse(self.used(dataclasses.replace(off, level=level)))
     for level in ("fallback", "not_supported"):
       self.assertTrue(self.used(dataclasses.replace(off, level=level)))
+
+
+class TestCarStart(unittest.TestCase):
+  """The host hands car init the file's path (hosts/sunnypilot/safety_param.py DATABASE_PARAM); every lookup of that car
+  start, the startup bits' and the car controller's, then reads the same database."""
+  def setUp(self):
+    self.path = Path(tempfile.mkdtemp()) / "16.json"
+
+  def tearDown(self):
+    strategy.use_database(None)
+
+  def start(self, module, rows=(*M.ROWS, ROW17), path=True, **header):
+    self.path.write_text(json.dumps(TestRead.file(self, rows, **header)))
+    CP, CP_SP = car_params(CAR.FORD_F_150_MK14, module), structs.CarParamsSP()
+    init_ford_lateral_sp(CP, CP_SP, FIRMWARE | ({DATABASE_PARAM: str(self.path)} if path else {}))
+    lateral = BluePilotLateral(CP, CP_SP, CANPacker(DBC), fordcan.CanBus(CP))
+    return CP_SP.safetyParam, lateral, strategy.match_car(CP)
+
+  def test_a_module_only_the_file_has_steers_by_its_row(self):
+    bits, lateral, match = self.start(UNKNOWN)
+    self.assertEqual(bits, firmware_bits(1))
+    self.assertEqual((lateral.match.row.vehicle, lateral.bound, lateral.path_angle), ("new", 1, True))
+    self.assertEqual((match.database.source, match.database.commit, match.database.date), (database.DOWNLOADED, COMMIT, DATE))
+    self.assertEqual(lateral.match.database, match.database)
+
+  def test_the_file_replaces_the_built_in_rows_for_the_bits_and_the_controller_alike(self):
+    bits, lateral, match = self.start(F150_2021, rows=(ROW17,))  # a file without the F-150's row
+    self.assertEqual((bits, lateral.match.row, lateral.active), (CLASSIC, None, False))
+    self.assertEqual(match.database.source, database.DOWNLOADED)
+
+  def test_a_refused_file_or_none_is_the_built_in_database(self):
+    for case in ({"earlier": [EARLIER]}, {"format": 0}, {"path": False}):
+      with self.subTest(case=case):
+        bits, lateral, match = self.start(UNKNOWN, **case)
+        self.assertEqual((bits, lateral.match.row, match.database.source), (CLASSIC, None, database.BUILT_IN))
+        self.assertEqual(bool(match.database.reason), case != {"path": False})
+        bits, lateral, match = self.start(F150_2021, **case)
+        self.assertEqual((bits, lateral.match.row.vehicle, lateral.bound), (firmware_bits(1), "F-150 2021-23", 1))
+
+  def test_each_car_start_reads_again(self):
+    self.start(UNKNOWN)
+    bits, lateral, match = self.start(UNKNOWN, path=False)
+    self.assertEqual((bits, lateral.match.row, match.database), (CLASSIC, None, database.BUILT_IN_DATABASE))
