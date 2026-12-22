@@ -50,6 +50,34 @@ REGISTERED = (
   ("PREVIEW_SUPER_DUTY_2025", "comma's cap"),       # 16: Super Duty 2025-26
 )
 
+# The panda's gain curves and CAN FD limit tables, in their order, written by hand: a bound names its curve and its
+# table by position (PANDA_CURVES, PANDA_LIMITS, 1-based), so a reorder would change what an existing bound number means
+# on the panda. Append a line for a new curve or table; never reorder, change or remove one
+CURVES_REGISTERED = (
+  "PREVIEW_F150_2021",        # 1
+  "PREVIEW_EXPLORER_2020",    # 2
+  "PREVIEW_MAVERICK_2022",    # 3
+  "PREVIEW_LX6C",             # 4
+  "PREVIEW_F150_2021_BA",     # 5
+  "PREVIEW_RANGER",           # 6
+  "PREVIEW_MUSTANG_2024",     # 7
+  "PREVIEW_MACHE_2021",       # 8
+  "PREVIEW_F150_2024",        # 9
+  "PREVIEW_F150_2021_BC_CB",  # 10
+  "PREVIEW_CORSAIR_2023",     # 11
+  "PREVIEW_SUPER_DUTY_2025",  # 12
+)
+LIMITS_REGISTERED = (
+  "LIMIT_F150_2021",          # 1
+  "LIMIT_BRONCO_SPORT_2025",  # 2
+  "LIMIT_ESCAPE_2025",        # 3
+  "comma's cap",              # 4
+  "LIMIT_MAVERICK_2022",      # 5
+  "LIMIT_RANGER",             # 6
+  "LIMIT_MUSTANG_2024",       # 7
+  "LIMIT_EXPLORER_2025",      # 8
+)
+
 
 class TestSafetyParamBits(unittest.TestCase):
   """The startup bits are written on both sides (Python here, C in ford_bp_init). Pin them to each other."""
@@ -90,6 +118,12 @@ class TestSafetyParamBits(unittest.TestCase):
         self.assertEqual(None if lim == 0 else _name(module_tables.PANDA_LIMITS[lim - 1]), limit)
     self.assertEqual(len(set(module_tables.PANDA_BOUNDS)), len(module_tables.PANDA_BOUNDS))  # one number a pair
     self.assertNotIn((0, 0), module_tables.PANDA_BOUNDS)  # no bound is 0, never a number
+
+  def test_the_curves_and_limit_tables_are_append_only(self):
+    """The gain curves and the limit tables keep the order they were first given (CURVES_REGISTERED,
+    LIMITS_REGISTERED, by hand): a new one appends, and none is reordered, replaced or dropped."""
+    self.assertEqual(tuple(_name(c) for c in module_tables.PANDA_CURVES), CURVES_REGISTERED)
+    self.assertEqual(tuple(_name(t) for t in module_tables.PANDA_LIMITS), LIMITS_REGISTERED)
 
   def test_an_unpinned_or_changed_number_fails(self):
     """The append-only test above fails on a generated number that has no hand-written pin in REGISTERED (a pin must

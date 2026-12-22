@@ -263,12 +263,15 @@ class TestLimits(unittest.TestCase):
     T* = upper / (0.28 v) (BC + CB: K2 doubles at 20 km/h, confirmed). T is
     t_max - t_per_curvature * |curvature copy|, and the copy moves only toward the curvature signal, so a curve whose
     module has a step in reach holds the signal where T stays above every T* in reach, and a curve whose module has
-    none holds nothing of its own (1.0). Derived here from each row's own preview, over 1 to 250 km/h."""
-    for row in strategy.STRATEGY_TABLE:
-      if not row.uses_path_angle:
-        continue
-      assert row.preview is not None and row.preview.module is not None
-      p, curve = row.preview.module, limits.GAIN_CURVES[row.panda_gain_curve]
+    none holds nothing of its own (1.0). Derived here from each row's own preview and from every curve's own module
+    numbers, over 1 to 250 km/h."""
+    from ..core import module_tables
+    cases = [(row.vehicle, row.preview, limits.GAIN_CURVES[row.panda_gain_curve]) for row in strategy.STRATEGY_TABLE if row.uses_path_angle]
+    cases += [(f"curve {index}", strategy.Preview.from_module(module_tables.PANDA_CURVES[index - 1], 0.), curve)
+              for index, curve in limits.GAIN_CURVES.items()]
+    for name, preview, curve in cases:
+      assert preview is not None and preview.module is not None
+      p = preview.module
       reach = []
       for v10 in range(10, 2501):
         v_kph = v10 / 10
@@ -278,7 +281,7 @@ class TestLimits(unittest.TestCase):
         same_gain = min(lo, hi) >= limits.GAIN_D_AXIS[-1]
         if lo > hi and not same_gain and p.t_min <= hi / (0.28 * v_kph) <= p.t_max:
           reach.append(hi / (0.28 * v_kph))
-      with self.subTest(row=row.vehicle):
+      with self.subTest(row=name):
         if not reach:
           self.assertEqual(curve.curvature_max, 1.0)
           continue
@@ -288,7 +291,7 @@ class TestLimits(unittest.TestCase):
         # and the module previews at its upper distance at every T from there to T max (no step), at every speed in reach
         for v10 in range(10, 2501, 5):
           v_kph = v10 / 10
-          ds = {row.preview.preview_distance(v_kph / 3.6, t_lowest + (p.t_max - t_lowest) * k / 10) for k in range(11)}
+          ds = {preview.preview_distance(v_kph / 3.6, t_lowest + (p.t_max - t_lowest) * k / 10) for k in range(11)}
           if strategy._interp(v_kph, p.speeds_kph, p.d_low) > strategy._interp(v_kph, p.speeds_kph, p.d_high):
             self.assertEqual(len(ds), 1, v_kph)
     self.assertEqual([i for i, c in limits.GAIN_CURVES.items() if c.curvature_max != 1.0], [10])
