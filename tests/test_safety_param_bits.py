@@ -29,7 +29,7 @@ def _name(table) -> str:
 
 
 # Every bound number assigned, as it was first given, written by hand: (gain curve, CAN FD limit table) by the names of
-# their generated constants (None: none). Append a line for a new number; never change or remove one: a number is what
+# their constants in core/module_tables.py (None: none). Append a line for a new number; never change or remove one: a number is what
 # car init sends the panda, so it must keep meaning the same bound
 REGISTERED = (
   ("PREVIEW_F150_2021", "LIMIT_F150_2021"),         # 1: F-150 2021-23 (BD), F-150 Lightning
@@ -48,6 +48,34 @@ REGISTERED = (
   ("PREVIEW_F150_2021_BC_CB", "comma's cap"),       # 14: F-150 2021-23, level BC (CB)
   ("PREVIEW_CORSAIR_2023", "LIMIT_ESCAPE_2025"),    # 15: Corsair 2023-24 (its own table equals the Escape 2025's)
   ("PREVIEW_SUPER_DUTY_2025", "comma's cap"),       # 16: Super Duty 2025-26
+)
+
+# The panda's gain curves and CAN FD limit tables, in their order, written by hand: a bound names its curve and its
+# table by position (PANDA_CURVES, PANDA_LIMITS, 1-based), so a reorder would change what an existing bound number means
+# on the panda. Append a line for a new curve or table; never reorder, change or remove one
+CURVES_REGISTERED = (
+  "PREVIEW_F150_2021",        # 1
+  "PREVIEW_EXPLORER_2020",    # 2
+  "PREVIEW_MAVERICK_2022",    # 3
+  "PREVIEW_LX6C",             # 4
+  "PREVIEW_F150_2021_BA",     # 5
+  "PREVIEW_RANGER",           # 6
+  "PREVIEW_MUSTANG_2024",     # 7
+  "PREVIEW_MACHE_2021",       # 8
+  "PREVIEW_F150_2024",        # 9
+  "PREVIEW_F150_2021_BC_CB",  # 10
+  "PREVIEW_CORSAIR_2023",     # 11
+  "PREVIEW_SUPER_DUTY_2025",  # 12
+)
+LIMITS_REGISTERED = (
+  "LIMIT_F150_2021",          # 1
+  "LIMIT_BRONCO_SPORT_2025",  # 2
+  "LIMIT_ESCAPE_2025",        # 3
+  "comma's cap",              # 4
+  "LIMIT_MAVERICK_2022",      # 5
+  "LIMIT_RANGER",             # 6
+  "LIMIT_MUSTANG_2024",       # 7
+  "LIMIT_EXPLORER_2025",      # 8
 )
 
 
@@ -73,14 +101,14 @@ class TestSafetyParamBits(unittest.TestCase):
       for b in fields[i + 1:]:
         self.assertEqual(a & b, 0)
     self.assertLess(FordSafetyFlagsSP.BP_BOUND, 1 << 16)  # inside sunnypilot's and IQ.Pilot's 16 bits
-    # the generated bounds: Python's and the panda's the same size, inside the field
+    # the bounds: Python's and the panda's the same size, inside the field
     bounds_h = (SAFETY / "ford_bounds.h").read_text()
     self.assertEqual(_c_const(bounds_h, "FORD_BP_BOUND_COUNT"), len(limits.PANDA_BOUNDS))
     self.assertLessEqual(len(limits.PANDA_BOUNDS), FordSafetyFlagsSP.BOUND_MAX)
 
   def test_the_numbers_are_append_only(self):
     """Every number assigned keeps the pair it was first given (REGISTERED, by hand): a new pair appends a number, and
-    a number is never reused, renumbered or dropped. Every generated number has its pin: one added without a pin fails
+    a number is never reused, renumbered or dropped. Every number has its pin: one added without a pin fails
     here, so its pair can't change afterwards unseen."""
     self.assertEqual(len(module_tables.PANDA_BOUNDS), len(REGISTERED))
     for number, (curve, limit) in enumerate(REGISTERED, start=1):
@@ -91,9 +119,15 @@ class TestSafetyParamBits(unittest.TestCase):
     self.assertEqual(len(set(module_tables.PANDA_BOUNDS)), len(module_tables.PANDA_BOUNDS))  # one number a pair
     self.assertNotIn((0, 0), module_tables.PANDA_BOUNDS)  # no bound is 0, never a number
 
+  def test_the_curves_and_limit_tables_are_append_only(self):
+    """The gain curves and the limit tables keep the order they were first given (CURVES_REGISTERED,
+    LIMITS_REGISTERED, by hand): a new one appends, and none is reordered, replaced or dropped."""
+    self.assertEqual(tuple(_name(c) for c in module_tables.PANDA_CURVES), CURVES_REGISTERED)
+    self.assertEqual(tuple(_name(t) for t in module_tables.PANDA_LIMITS), LIMITS_REGISTERED)
+
   def test_an_unpinned_or_changed_number_fails(self):
-    """The append-only test above fails on a generated number that has no hand-written pin in REGISTERED (a pin must
-    be added with every number) and on a pinned number whose pair changed; the tables as generated pass."""
+    """The append-only test above fails on a number that has no hand-written pin in REGISTERED (a pin must
+    be added with every number) and on a pinned number whose pair changed; the tables as they are pass."""
     from unittest import mock
 
     def fails(bounds):
@@ -101,13 +135,13 @@ class TestSafetyParamBits(unittest.TestCase):
         result = unittest.TestResult()
         TestSafetyParamBits("test_the_numbers_are_append_only").run(result)
       return not result.wasSuccessful()
-    generated = tuple(module_tables.PANDA_BOUNDS)
-    self.assertFalse(fails(generated))
+    bounds = tuple(module_tables.PANDA_BOUNDS)
+    self.assertFalse(fails(bounds))
     for unpinned in ((1, 2), (1, 3)):  # a new pair appended with no pin, and the same number given another pair
       with self.subTest(unpinned=unpinned):
-        self.assertTrue(fails(generated + (unpinned,)))
-    curve, limit = generated[-1]
-    self.assertTrue(fails(generated[:-1] + ((curve, limit % len(module_tables.PANDA_LIMITS) + 1),)))  # the last pin's pair changed
+        self.assertTrue(fails(bounds + (unpinned,)))
+    curve, limit = bounds[-1]
+    self.assertTrue(fails(bounds[:-1] + ((curve, limit % len(module_tables.PANDA_LIMITS) + 1),)))  # the last pin's pair changed
 
   def test_every_number_round_trips(self):
     """Every number 1-31 comes back as itself beside the firmware bit, in bits 7-11 only, so it fits sunnypilot's and

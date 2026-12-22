@@ -53,7 +53,7 @@ from dataclasses import dataclass  # small fixed record types
 from ...car import ACCELERATION_DUE_TO_GRAVITY, DT_CTRL  # gravity (9.81) and the 100 Hz control period (0.01 s)
 from ...car.ford.values import CarControllerParams  # Ford's controller constants (steer every 5th frame, etc.)
 from ...car.lateral import ISO_LATERAL_ACCEL  # ISO 11270 lateral acceleration (3.0 m/s^2)
-from . import module_tables  # the generated database tables
+from . import module_tables  # the database tables
 from .module_tables import ModulePreview  # the record type for a module's preview numbers
 
 # 1 wire step of curvature = 0.00002 1/m
@@ -117,7 +117,7 @@ class LimitTable:
 
 
 # The panda's tables, by the index a bound gives (module_tables.ModuleRow.panda_limit, 1-based; PANDA_BOUNDS below):
-# generated (core/module_tables.py PANDA_LIMITS). None there is a module without a limit of its own:
+# core/module_tables.py PANDA_LIMITS. None there is a module without a limit of its own:
 # comma's cap, on the first table's axis as the header has it
 _AXIS = next(t.speeds_kph for t in module_tables.PANDA_LIMITS if t is not None)  # the speed axis of the first real table (used for modules with no table)
 # table number -> table. Modules with no limit of their own get a flat table at comma's cap
@@ -127,7 +127,7 @@ LIMIT_TABLES: dict[int, LimitTable] = {
 
 
 # The panda's bounds, by the number car init sends it (values_ext bound_of; module_tables.ModuleRow.panda_bound,
-# 1-based): (gain curve, limit table), each 1-based, 0 for none. Generated (core/module_tables.py PANDA_BOUNDS, the same as
+# 1-based): (gain curve, limit table), each 1-based, 0 for none. From core/module_tables.py PANDA_BOUNDS (the same as
 # safety/ford_bounds.h). A number it doesn't have: no bound (no path angle, comma's cap)
 # bound number -> (gain curve number, limit table number); same data the panda holds
 PANDA_BOUNDS: dict[int, tuple[int, int]] = dict(enumerate(module_tables.PANDA_BOUNDS, start=1))
@@ -169,7 +169,7 @@ class GainCurve:
   it and else at least the lower one (as the modules do, confirmed on BD and RB3C), and steers for
   K2(d) per radian, linear between
   the points of its table. Each distance point is the least of itself and every later one, so the gain
-  never rises with speed: the panda reads it at its lowest recent speed sample. Made from the generated
+  never rises with speed: the panda reads it at its lowest recent speed sample. Made from
   core/module_tables.py; safety/ford_gain_curves.h holds the same numbers (pinned by tests/test_limits.py)."""
   # (rates the module moves its copies at)
   curvature_rate: float             # 1/m per s: how fast the module moves its copy of the curvature signal
@@ -180,8 +180,8 @@ class GainCurve:
   d_high: tuple[float, ...]         # m
   k2: tuple[float, ...]             # 1/m per rad at GAIN_D_AXIS
   preview_time_at_start: float = math.inf  # s: T when the module starts, where it is under preview_time_min
-  margin: float = 1.0               # the panda's bound over this gain (path_angle_gain_max): generated per curve
-  # 1/m: the most curvature signal the module may be sent (generated, module_tables.PANDA_CURVES_CURVATURE_MAX; 1.0: none
+  margin: float = 1.0               # the panda's bound over this gain (path_angle_gain_max): one per curve
+  # 1/m: the most curvature signal the module may be sent (module_tables.PANDA_CURVES_CURVATURE_MAX; 1.0: none
   # of its own). Where the module's preview distance steps as its preview time falls past a point, the signal is held
   # so its time never gets there: its time falls only with its copy of the signal (safety/lateral.h)
   curvature_max: float = 1.0
@@ -191,7 +191,7 @@ class GainCurve:
     """curvature_max in whole wire steps, as the panda takes it (truncated)"""
     return int(self.curvature_max * CURVATURE_TO_CAN)
 
-  # build it from the generated numbers
+  # build it from the database numbers
   @classmethod
   def from_module(cls, m: ModulePreview, preview_time_at_start: float = math.inf, margin: float = 1.0,
                   curvature_max: float = 1.0) -> "GainCurve":
@@ -200,7 +200,7 @@ class GainCurve:
     # the lower distance is the module's, but its upper at a speed point where the module's preview at its T max (a
     # straight road) reaches the upper: the module steers there at the upper whatever its lower is, so a curve read at
     # its lowest T must not take a longer lower (BC with CB below about 90 km/h, whose upper is 4 s of travel). The
-    # generated panda_d_low, the same numbers as safety/ford_gain_curves.h
+    # panda's d_low, the same numbers as safety/ford_gain_curves.h
     d_low = tuple(min(lo, hi) if 0.28 * s * m.t_max >= hi else lo for s, lo, hi in zip(m.speeds_kph, m.d_low, m.d_high, strict=True))
     return cls(m.curvature_rate, m.path_angle_rate, m.t_min, m.speeds_kph, least(d_low), least(m.d_high), m.k2, preview_time_at_start,  # fill the fields
                margin, curvature_max)
@@ -216,7 +216,7 @@ class GainCurve:
 
 # The modules whose rows have path angle on, by the index car init sends the panda (module_tables.ModuleRow.panda_curve),
 # each from its own calibration, with its preview time when it starts from its confirmed start-up (the lowest of its rows'):
-# all generated (core/module_tables.py PANDA_CURVES, PANDA_CURVES_T_START; safety/ford_gain_curves.h the same).
+# all in core/module_tables.py (PANDA_CURVES, PANDA_CURVES_T_START; safety/ford_gain_curves.h the same).
 _PANDA_MODULES = module_tables.PANDA_CURVES  # the gain curves the panda holds, from the database
 # The distance axis of their K2 tables, m: the same on every one (tests/test_limits.py)
 GAIN_D_AXIS = _PANDA_MODULES[0].k2_distances  # the distance axis of every K2 table
@@ -239,7 +239,7 @@ GAIN_CURVES: dict[int, GainCurve] = {index: GainCurve.from_module(m, t, margin, 
 #     speed sample can be); that the brake-module speed the module steers by is that signal; below about 5 km/h; a
 #     truck configured without the brake module's speed (no stability control); every strategy but BD. Where it is
 #     not confirmed the allowance stays this project's choice, 6 %.
-# Each curve has its own margin (module_tables.PANDA_CURVES_MARGIN, generated with what it rests on per row,
+# Each curve has its own margin (module_tables.PANDA_CURVES_MARGIN, with what it rests on per row,
 # PANDA_CURVES_MARGIN_BASIS): the least that covers every row on the curve, rounded up to the hundredth. With BD's confirmed
 # inputs BD alone needs 1.027 (at about 22 km/h; the sample's age is the choice above: 1.048 at 6 m/s^2, 1.073 at 9.8), but its
 # curve also serves the Lightning, whose speed reading was not confirmed, so the curve takes 1.0949 -> 1.10; the Explorer's curve is

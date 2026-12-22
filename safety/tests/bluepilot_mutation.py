@@ -23,7 +23,7 @@ mutation.SAFETY_DIR = mutation.ROOT / PKG / "bluepilot_lateral" / "safety"
 # equivalent itself). Each entry is (file, line, original, mutated); an entry whose site has moved or gone fails the
 # run, so the list can't go stale silently.
 KNOWN_SURVIVORS = {
-  # ford.h ford_bp_init: `curve <= 12U` and `limit <= 8U` bound a curve and a table read from the generated bounds
+  # ford.h ford_bp_init: `curve <= 12U` and `limit <= 8U` bound a curve and a table read from the bounds
   # (ford_bounds.h), whose every entry is a curve and a table the panda has (tests/test_limits.py
   # test_bounds_are_the_pandas), so neither is ever one past the count: `<= 13U` and `<= 9U` take the same values
   (f"{PKG}/bluepilot_lateral/safety/ford.h", 118, "12U", "13U"),

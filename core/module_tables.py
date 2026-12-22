@@ -1,12 +1,22 @@
 """The steering modules' own numbers that the table rows (core/strategy.py) and the panda's gain curves
-(core/limits.py, safety/ford_gain_curves.h) take from a module's files. Generated: do not edit by hand.
-The comment wording in this repo was adjusted by hand; the generator is to be brought in line (#68).
+(core/limits.py, safety/ford_gain_curves.h) take from a module's files.
 
-This file and the panda's tables (safety/ford_bounds.h, ford_gain_curves.h, ford_limit_tables.h) are generated
-outside this repo from each module's own calibration; the tests here (tests/test_limits.py,
-tests/test_module_tables.py) check the Python tables and the C headers against each other. Every table names the
-(strategy F188, data file F10A) pairs its numbers come from, which agree number for number, and the SHA-256 of each
-pair's data-file block(s). Numbers are the shortest decimals equal to the module's own values as float32.
+This file and the panda's tables (safety/ford_bounds.h, ford_gain_curves.h, ford_limit_tables.h) are maintained by
+hand: the numbers are read from each module's own calibration and typed here, and the same numbers into the panda's
+tables; the tests here (tests/test_limits.py, tests/test_module_tables.py) check the Python tables and the C headers
+against each other. Every table names the (strategy F188, data file F10A) pairs its numbers come from, which agree
+number for number, and the SHA-256 of each pair's data-file block(s). Numbers are the shortest decimals equal to the
+module's own values as float32.
+
+How a row gets in. A new row carries:
+  - the software (F188) and data-file (F10A) part numbers of each pair it is for;
+  - the SHA-256 of the data block its numbers were read from (Source.sha256), where a file is held;
+  - an evidence word: 'confirmed', 'read' or 'unread' (ModuleRow.evidence), with what it covers (ModuleRow.basis);
+  - for any new bound, gain curve or limit table number, a pin line in tests/test_safety_param_bits.py (REGISTERED,
+    CURVES_REGISTERED, LIMITS_REGISTERED). Numbers are appended: never reordered, reused or renumbered.
+Review and the range tests (tests/test_module_tables.py TestTableInvariants, tests/test_limits.py) are the check on
+the numbers. A second person who holds the module's file confirms them when one is available; that is not a merge
+requirement.
 """
 # ---- plain-English guide ----
 # This is "BluePilot's database": numbers from each steering module's own calibration. Three kinds of record:
@@ -17,7 +27,6 @@ pair's data-file block(s). Numbers are the shortest decimals equal to the module
 #                   level, whether path angle is on, and which panda bound number car start sends.
 # At the bottom, PANDA_LIMITS / PANDA_BOUNDS / PANDA_CURVES are the same tables the panda's C code holds
 # (safety/ford_*.h), numbered so the host and panda agree on "bound N".
-# These comments are generated with the numbers, so a regeneration keeps them.
 # The F-150 2021-23 (ML3V-14D003-BD) is annotated below as a worked example.
 # ---------------------------------
 from dataclasses import dataclass
@@ -408,10 +417,9 @@ PREVIEW_ESCAPE_2023 = ModulePreview(
 )
 
 
-# Added by hand, not by the generator (which needs this pair, or a regeneration drops it): Super Duty 2025-26 on
-# PC3C-14D003-BH with PC3C-14D007-UD. The tables are read from the data file's block 0x801B8000 (the SHA-256 is that
-# block's); the preview time numbers are the ones
-# confirmed against the module (T 5 s, floor 3 s, 100 s per 1/m, no precision term, rates 0.003 and 0.1)
+# Super Duty 2025-26 on PC3C-14D003-BH with PC3C-14D007-UD. The tables are read from the data file's block
+# 0x801B8000 (the SHA-256 is that block's); the preview time numbers are the ones confirmed against the module (T 5 s,
+# floor 3 s, 100 s per 1/m, no precision term, rates 0.003 and 0.1)
 PREVIEW_SUPER_DUTY_2025 = ModulePreview(
   sources=(
     Source('PC3C-14D003-BH', 'PC3C-14D007-UD', '8076a9a5192e539ea8e58fa1479fdcfd5d915c0b6f2f796a90356c2c1d4e3169'),
@@ -432,9 +440,9 @@ PREVIEW_SUPER_DUTY_2025 = ModulePreview(
 )
 
 
-# Escape 2024 on PZ11-14D003-FA with PZ11-14D007-AAE. Added by hand, not by the generator: the numbers were read off
-# a 2024 Escape through the module's calibration channel on 2026-12-10 (the SHA-256 is of the data file's block
-# 0x3000-0x4CA0 as read). Every number equals the Mach-E 2021-22's and the Escape 2023-24's
+# Escape 2024 on PZ11-14D003-FA with PZ11-14D007-AAE. The numbers were read off a 2024 Escape through the module's
+# calibration channel on 2026-12-10 (the SHA-256 is of the data file's block 0x3000-0x4CA0 as read). Every number
+# equals the Mach-E 2021-22's and the Escape 2023-24's
 PREVIEW_ESCAPE_2024_FA = ModulePreview(
   sources=(
     Source('PZ11-14D003-FA', 'PZ11-14D007-AAE', '849a429d558ef0c9b2aa38098cdec3a862ff559f1f7e5539fe5db54d3cf93bad'),
@@ -648,7 +656,7 @@ LIMIT_ESCAPE_2023 = ModuleLimit(
 )
 
 
-# Escape 2024 on PZ11-14D003-FA with PZ11-14D007-AAE: added by hand, read off the car (see its preview above)
+# Escape 2024 on PZ11-14D003-FA with PZ11-14D007-AAE: read off the car (see its preview above)
 LIMIT_ESCAPE_2024_FA = ModuleLimit(
   sources=(
     Source('PZ11-14D003-FA', 'PZ11-14D007-AAE', '849a429d558ef0c9b2aa38098cdec3a862ff559f1f7e5539fe5db54d3cf93bad'),
@@ -726,9 +734,8 @@ ROWS = (
       ('ML3V-14D003-BD', 'ML34-14D007-BDL'),
       ('ML3V-14D003-BD', 'ML34-14D007-EAL'),
       ('ML3V-14D003-BD', 'ML34-14D007-BGL'),
-      # ECL: added by hand (the generator needs it, or a regeneration drops it). Read off a 2022 F-150: the block
-      # this row's numbers come from is EDL's byte for byte; 50 bytes differ in a later block, where BGL also
-      # differs from EDL (read, not run)
+      # ECL, read off a 2022 F-150: the block this row's numbers come from is EDL's byte for byte; 50 bytes differ in
+      # a later block, where BGL also differs from EDL (read, not run)
       ('ML3V-14D003-BD', 'ML34-14D007-ECL'),
     ),
     preview=PREVIEW_F150_2021, limit=LIMIT_F150_2021, t_start=2.0,  # its preview, its acceleration limit, and its preview time at power-up
@@ -975,7 +982,7 @@ ROWS = (
     lent='', panda_limit=0, panda_bound=0,
   ),
   ModuleRow(
-    # was level 'fallback' with no preview, because no row had been built. Added by hand: its own
+    # was level 'fallback' with no preview, because no row had been built. Its own
     # gain curve (the twelfth), no limit of its own (confirmed), so comma's cap (table 4), bound 16
     vehicle='Super Duty 2025-26', level='full', note='PC3C-14D003-BH',
     pairs=(
@@ -1118,8 +1125,8 @@ ROWS = (
     panda_curve=8, ramp_type=0,
     lent='', panda_limit=3, panda_bound=11,
   ),
-  ModuleRow(  # added by hand, not by the generator. The numbers are the module's own data file, read off the car; the
-    # module's program is not held, so nothing here was confirmed against it. On by the maintainers' decision after a drive
+  ModuleRow(  # The numbers are the module's own data file, read off the car; the module's program is not held, so
+    # nothing here was confirmed against it. On by the maintainers' decision after a drive
     vehicle='Escape 2024, level FA', level='full', note='PZ11-14D003-FA',
     pairs=(
       ('PZ11-14D003-FA', 'PZ11-14D007-AAE'),
@@ -1137,7 +1144,8 @@ ROWS = (
 # each the module's own mode-1 limit, confirmed, for every row whose table is that one point for point; None: a
 # module with no limit of its own (confirmed), where the panda keeps comma's cap. The panda reads each at its lowest
 # speed sample less 1 m/s and never above comma's cap (safety/ford_limit_tables.h)
-# the panda's CAN FD lateral acceleration tables, in order (table number = position, starting at 1)
+# the panda's CAN FD lateral acceleration tables, in order (table number = position, starting at 1; append only:
+# tests/test_safety_param_bits.py LIMITS_REGISTERED)
 PANDA_LIMITS = (LIMIT_F150_2021, LIMIT_BRONCO_SPORT_2025, LIMIT_ESCAPE_2025, None, LIMIT_MAVERICK_2022, LIMIT_RANGER, LIMIT_MUSTANG_2024, LIMIT_EXPLORER_2025,)
 
 # The panda's bounds, by the number car init sends it (ModuleRow.panda_bound, 1-based; startup bits 7-11): each one
@@ -1176,7 +1184,8 @@ LIMIT_STATUS_ON_0X417 = (
 
 # The panda's gain curves, by the index car init sends it (ModuleRow.panda_curve, 1-based), and each one's T when
 # its module starts: the lowest of its rows' t_start
-# the panda's gain curves, in order (curve number = position, starting at 1)
+# the panda's gain curves, in order (curve number = position, starting at 1; append only:
+# tests/test_safety_param_bits.py CURVES_REGISTERED)
 PANDA_CURVES = (
   PREVIEW_F150_2021,
   PREVIEW_EXPLORER_2020,

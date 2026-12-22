@@ -33,7 +33,7 @@ Path offset and curvature rate are always sent inactive.
 
 - `core/strategy.py`: the table, keyed on the module's strategy (F188) and data file (F10A), exact matches only. Ford changes both over the air.
 - The steering module's part numbers come from Ford's firmware query (`car/ford/values.py`: F188, and F10A and F124 logged), never cached for a Ford (`car/car_helpers.py`). Both are BluePilot's Ford car code's (ford-op/opendbc `bp-full`): on a host without them no row matches ([HOSTS.md](HOSTS.md), At car start).
-- `core/carcontroller_ext.py`: the controller. `core/request.py`: when to ask the module at all. `core/limits.py`: the panda's window, as the controller sees it. `core/module_tables.py`: every row's numbers and the panda's tables, generated from each module's own calibration (never edited by hand).
+- `core/carcontroller_ext.py`: the controller. `core/request.py`: when to ask the module at all. `core/limits.py`: the panda's window, as the controller sees it. `core/module_tables.py`: every row's numbers and the panda's tables, read from each module's own calibration and maintained by hand (how a row gets in: its header, and [HOSTS.md](HOSTS.md), At car start).
 - `can/fordcan_ext.py` and `core/carcontroller_ext.py` `_frame`: how a lane message is built and packed.
 - `layer/`: what BluePilot adds over the core: `layer/lateral.py` (the host-facing object: inputs, restart, status) and `layer/health.py` (what the module says: Denied, or its inputs Faulty). The core imports nothing of it.
 - `safety/`: the panda's check and its tests. The real car controller against the compiled check (`safety/tests/sim_ford_bluepilot_window.py`) runs in a job of its own ([HOSTS.md](HOSTS.md), Running the tests).

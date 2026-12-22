@@ -62,7 +62,7 @@ static inline bool ford_bp_lmc_tx(bool canfd, unsigned int raw_curvature, unsign
   int desired_path_angle = raw_path_angle - FORD_INACTIVE_PATH_ANGLE;  // path angle relative to its zero point
   // CAN FD, on a car whose row names its module's own lateral acceleration limit (the row table): that limit, never
   // above comma's cap. Read at the check's own speed, its lowest recent sample less 1 m/s: every table falls or stays
-  // flat with speed, so that is at least what the module allows at the car's speed (generated, ford_limit_tables.h)
+  // flat with speed, so that is at least what the module allows at the car's speed (ford_limit_tables.h)
   FordBpPathLimits limits = FORD_BP_STEERING_LIMITS;  // start from comma's limits
   if (canfd && (BP_HOST_STATE.limit != NULL)) {  // CAN FD with a module table:
     static const float BP_KPH_PER_MPS_LIMIT = 3.6;  // m/s to km/h
@@ -94,7 +94,7 @@ static inline bool ford_bp_init(uint16_t param_sp) {
   const uint16_t FORD_PARAM_SP_BP_BOUND = 31;  // bits 7-11, one field, no marker bit: 0 is no bound
   // the bits classic/ford.h reads (0-5): clear while firmware control runs, so its check is off
   const uint16_t FORD_PARAM_SP_BPC_BITS = 63;  // bits 0-5 (classic's)
-  // The bounds, by the number car init sends: generated with core/module_tables.py PANDA_BOUNDS (safety/ford_bounds.h;
+  // The bounds, by the number car init sends: maintained by hand with core/module_tables.py PANDA_BOUNDS (safety/ford_bounds.h;
   // tests/test_limits.py pins the two to each other).
   static const FordBpBound FORD_BP_BOUNDS[FORD_BP_BOUND_COUNT] = FORD_BP_BOUNDS_INIT;  // the bound table
   BP_HOST_STATE.firmware = GET_FLAG(param_sp, FORD_PARAM_SP_BP_FIRMWARE);  // is bit 6 set
@@ -107,11 +107,11 @@ static inline bool ford_bp_init(uint16_t param_sp) {
     bound.gain_curve = FORD_BP_BOUNDS[number - 1U].gain_curve;  // ...look up its curve
     bound.limit_table = FORD_BP_BOUNDS[number - 1U].limit_table;  // ...and its table
   }
-  // Each module's own lateral acceleration limit, by its bound: generated from its own calibration, confirmed
+  // Each module's own lateral acceleration limit, by its bound: read from its own calibration, confirmed
   // (safety/ford_limit_tables.h with core/module_tables.py; tests/test_limits.py pins the two to each other).
   static const FordBpLimitTable FORD_BP_LIMIT_TABLES[FORD_BP_LIMIT_TABLE_COUNT] = FORD_BP_LIMIT_TABLES_INIT;  // the per-module limit tables
   const uint16_t limit = bound.limit_table;  // this bound's table number
-  // Each module's own gain curve and rates with its preview time when it starts, by its bound: generated from its calibration
+  // Each module's own gain curve and rates with its preview time when it starts, by its bound: read from its calibration
   // and its confirmed start-up (safety/ford_gain_curves.h with core/module_tables.py; tests/test_limits.py pins the two).
   static const FordBpGainCurve FORD_BP_GAIN_CURVES[FORD_BP_GAIN_CURVE_COUNT] = FORD_BP_GAIN_CURVES_INIT;  // the per-module gain curves
   const uint16_t curve = bound.gain_curve;  // this bound's curve number

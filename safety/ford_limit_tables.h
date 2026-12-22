@@ -1,7 +1,7 @@
 /**
  * BluePilot: the steering modules' own lateral acceleration limits for the panda's CAN FD cap (ford.h ford_bp_init and
- * ford_bp_lmc_tx). Generated with core/module_tables.py PANDA_LIMITS from each module's own calibration: do not edit by
- * hand. The comment wording in this repo was adjusted by hand; the generator is to be brought in line (#68).
+ * ford_bp_lmc_tx). Maintained by hand with core/module_tables.py PANDA_LIMITS: the numbers are read from each module's
+ * own calibration and typed there and here (how a row gets in: core/module_tables.py's header).
  * tests/test_limits.py pins these numbers to core/limits.py LIMIT_TABLES.
  *
  * Each table, by its number in a bound (ford_bounds.h; core/module_tables.py PANDA_LIMITS, where its rows and the files it

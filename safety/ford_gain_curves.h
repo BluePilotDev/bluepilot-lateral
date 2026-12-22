@@ -1,8 +1,8 @@
 /**
  * BluePilot: the steering modules' own path angle gain curves and rates for the panda (ford.h ford_bp_init,
- * lateral.h ford_bp_path_angle_gain_max and ford_bp_path_cmd_checks). Generated with core/module_tables.py from each module's own
- * calibration: do not edit by hand. The comment wording in this repo was adjusted by hand; the generator is to be
- * brought in line (#68). tests/test_limits.py pins these numbers to core/limits.py GAIN_CURVES.
+ * lateral.h ford_bp_path_angle_gain_max and ford_bp_path_cmd_checks). Maintained by hand with core/module_tables.py: the
+ * numbers are read from each module's own calibration and typed there and here (how a row gets in: core/module_tables.py's
+ * header). tests/test_limits.py pins these numbers to core/limits.py GAIN_CURVES.
  *
  * Each curve, by its number in a bound (ford_bounds.h; core/module_tables.py PANDA_CURVES, where its rows and
  * the files it comes from are named): the module's
@@ -14,7 +14,7 @@
  * preview distance steps as its preview time falls past a point, the signal is held so its T never gets there
  * (core/module_tables.py PANDA_CURVES_CURVATURE_MAX).
  * The lower distance is the module's, but its upper at a speed where the module's preview at its T max reaches the
- * upper: the module steers there at the upper whatever its lower is (generated as panda_d_low).
+ * upper: the module steers there at the upper whatever its lower is (core/limits.py GainCurve.from_module).
  * Each distance point is the least of itself and every later one, so the gain never rises with speed and the
  * panda may read it at its lowest recent speed sample.
  */

@@ -29,7 +29,7 @@ import re  # regular expressions, to find a part number inside the raw answer by
 from dataclasses import dataclass, replace  # small fixed record types
 
 from ..host_types import SupportLevel  # support levels: supported / fallback / not supported...
-from . import module_tables as M  # the generated database tables
+from . import module_tables as M  # the database tables
 from .module_tables import ModuleLimit, ModulePreview  # record types for the module's lateral-acceleration limit and preview numbers
 
 # Ford part number: prefix-base-suffix, e.g. ML3V-14D003-BD. Every letter but I and O, W included (Ford's own records
@@ -182,7 +182,7 @@ def _interp(x: float, xs: tuple[float, ...], ys: tuple[float, ...]) -> float:
 @dataclass(frozen=True)
 class Preview:
   """How a module turns path angle into curvature: K2(d), its own K2 table read straight between its
-  points at its preview distance d. A row's preview is made from its module's generated numbers
+  points at its preview distance d. A row's preview is made from its module's numbers
   (from_module); nothing of it is typed here.
 
   The module looks ahead a time T that shortens with the curvature it is following, and clamps the
@@ -213,7 +213,7 @@ class Preview:
   # How fast the module's T falls, s/s (negative). The controller's copy falls at once instead (the side
   # of less path angle; carcontroller_ext._path), so nothing reads it.
   t_fall: float = 0.
-  # The generated numbers this preview was made from (core/module_tables.py)
+  # The database numbers this preview was made from (core/module_tables.py)
   module: ModulePreview | None = None
   # T when the module starts, s: what its start-up leaves it at, not a table in its calibration (PREVIEW_TIME_AT_START)
   t_start: float = 0.
@@ -221,7 +221,7 @@ class Preview:
   @classmethod
   def from_module(cls, m: ModulePreview, t_start: float) -> "Preview":
     """The module's own preview, with its T at power-up."""
-    # copy the generated numbers into this record
+    # copy the database numbers into this record
     return cls(t_max=m.t_max, t_min=m.t_min, t_per_curvature=m.t_per_curvature, t_precision=m.t_precision, t_rise=m.t_rise,
                t_fall=m.t_fall, d_low=m.d_low, d_high=m.d_high, speeds_kph=m.speeds_kph, k2_table=(m.k2_distances, m.k2), module=m,
                t_start=t_start)
@@ -291,7 +291,7 @@ class StrategyRow:
   lat_accel_limit: ModuleLimit | None = None  # this module's own lateral acceleration limit table
   # What the row's numbers rest on: 'confirmed' (checked against the module itself before any drive), 'read' (taken
   # from the module's own calibration, not yet confirmed against the module) or 'unread' (no file for the module is
-  # held yet); generated with the row (module_tables.ModuleRow)
+  # held yet); from the row (module_tables.ModuleRow)
   evidence: str = "unread"  # how well-proven the row is
   # Which of the panda's lateral acceleration tables caps the curvature on CAN FD (core/limits.py LIMIT_TABLES, the
   # module's own confirmed limit, or comma's cap where it has none), the table of this row's bound (panda_bound). 0:
@@ -328,22 +328,22 @@ FALLBACK_ROW = StrategyRow("no row", (), SupportLevel.fallback, "", ramp_type=FA
 
 # The lateral acceleration the planner's curve speed plans for on the fallback (a module without a row, or whose row
 # is kept on the fallback or not supported), m/s^2: at each speed the lowest of every held module's mode-1 limit
-# (generated: core/module_tables.py LIMIT_FALLBACK_CURVE_SPEED), as this project's choice for a module whose own
+# (core/module_tables.py LIMIT_FALLBACK_CURVE_SPEED), as this project's choice for a module whose own
 # limit is unknown. Modules without a lateral-acceleration limit (the 2020-24 Explorer, LX6C) don't enter it. A row
 # with a module keeps its own limit. The curve speed alone reads it, not the curvature clip.
 def fallback_curve_speed_lat_accel(v_ego: float) -> float:  # curve-speed planning on the fallback uses the lowest limit of all known modules (conservative)
-  t = M.LIMIT_FALLBACK_CURVE_SPEED  # the generated fallback table
+  t = M.LIMIT_FALLBACK_CURVE_SPEED  # the database's fallback table
   return _interp(v_ego * 3.6, t.speeds_kph, t.lat_accel)  # look it up by km/h
 
 
-# A row's data file '*': any data file, only where the generated row names the loan (module_tables.ModuleRow.lent)
+# A row's data file '*': any data file, only where the database row names the loan (module_tables.ModuleRow.lent)
 ANY_DATA_FILE = "*"  # wildcard data file
 
 
-# convert one generated row into the StrategyRow used here
+# convert one database row into the StrategyRow used here
 def _row(r: M.ModuleRow) -> StrategyRow:
-  """A table row from its generated module row: nothing of a module is typed here (tests/test_strategy.py
-  test_no_module_number_is_typed). Path angle is the generated row's one switch: on only where its whole lateral
+  """A table row from its database row (module_tables.ModuleRow): nothing of a module is typed here (tests/test_strategy.py
+  test_no_module_number_is_typed). Path angle is the database row's one switch: on only where its whole lateral
   step was confirmed against the module, with its preview and the T its start-up leaves (ModuleRow.path_angle)."""
   preview = None if r.preview is None or r.t_start is None else Preview.from_module(r.preview, r.t_start)  # the preview model, if the row has one
   return StrategyRow(
