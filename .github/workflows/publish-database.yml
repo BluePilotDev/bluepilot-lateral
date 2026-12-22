@@ -1,0 +1,51 @@
+# Publishes BluePilot's database (core/database.py, HOSTS.md "The downloaded database") on the `database` branch,
+# which only this workflow writes: one JSON file per bound count (v<format>/<count>.json), a SHA-256 beside each, and
+# history.json, every database hash published. A push to main that leaves the database as last published publishes
+# nothing. The export is the library's own code (tests/test_database.py); this only runs it and pushes.
+name: publish database
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - core/module_tables.py
+      - core/database.py
+      - .github/workflows/publish-database.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:  # one publish at a time, in order: each adds to the history the last one wrote
+  group: publish-database
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        path: bluepilot_lateral  # the package name the export runs under (python3 -m bluepilot_lateral.core.database)
+    - name: Export into the database branch and push it
+      run: |
+        set -euo pipefail
+        lib=bluepilot_lateral
+        if git -C "$lib" fetch -q --depth=1 origin database; then
+          git -C "$lib" worktree add -q -B database ../pub FETCH_HEAD
+        else  # the first publish
+          git -C "$lib" worktree add -q --orphan -b database ../pub
+        fi
+        python3 -m bluepilot_lateral.core.database pub --commit "$(git -C "$lib" rev-parse HEAD)" \
+          --date "$(git -C "$lib" log -1 --format=%cI)"
+        git -C pub add -A
+        if git -C pub diff --cached --quiet; then
+          echo "the database is the one last published: nothing to publish"
+          exit 0
+        fi
+        git -C pub -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+          commit -q -m "Database from $(git -C "$lib" rev-parse --short HEAD)"
+        git -C pub push -q origin database
+        echo "published the database from $(git -C "$lib" rev-parse --short HEAD)"
