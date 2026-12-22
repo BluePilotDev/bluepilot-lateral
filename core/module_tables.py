@@ -10,7 +10,7 @@ module's own values as float32.
 
 How a row gets in. A new row carries:
   - the software (F188) and data-file (F10A) part numbers of each pair it is for;
-  - the SHA-256 of the data block its numbers were read from (Source.sha256);
+  - the SHA-256 of the data block its numbers were read from (Source.sha256), where a file is held;
   - an evidence word: 'confirmed', 'read' or 'unread' (ModuleRow.evidence), with what it covers (ModuleRow.basis);
   - for any new bound, gain curve or limit table number, a pin line in tests/test_safety_param_bits.py (REGISTERED,
     CURVES_REGISTERED, LIMITS_REGISTERED). Numbers are appended: never reordered, reused or renumbered.
@@ -656,7 +656,7 @@ LIMIT_ESCAPE_2023 = ModuleLimit(
 )
 
 
-# Escape 2024 on PZ11-14D003-FA with PZ11-14D007-AAE: added by hand, read off the car (see its preview above)
+# Escape 2024 on PZ11-14D003-FA with PZ11-14D007-AAE: read off the car (see its preview above)
 LIMIT_ESCAPE_2024_FA = ModuleLimit(
   sources=(
     Source('PZ11-14D003-FA', 'PZ11-14D007-AAE', '849a429d558ef0c9b2aa38098cdec3a862ff559f1f7e5539fe5db54d3cf93bad'),
@@ -982,7 +982,7 @@ ROWS = (
     lent='', panda_limit=0, panda_bound=0,
   ),
   ModuleRow(
-    # was level 'fallback' with no preview, because no row had been built. Added by hand: its own
+    # was level 'fallback' with no preview, because no row had been built. Its own
     # gain curve (the twelfth), no limit of its own (confirmed), so comma's cap (table 4), bound 16
     vehicle='Super Duty 2025-26', level='full', note='PC3C-14D003-BH',
     pairs=(
