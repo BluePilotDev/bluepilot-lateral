@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, fields, is_dataclass, replace
 from pathlib import Path
 from typing import get_args, get_origin
 
+from ..host_types import SupportLevel
 from . import module_tables as M
 from .module_tables import ModuleRow
 
@@ -95,16 +96,47 @@ def _refuse_constant(name):
   raise ValueError(f"{name} is not a number")
 
 
+# the numbers of a row's preview the panda's gain curve holds too (core/limits.py GainCurve.from_module): a row on a
+# curve made from another module's preview equals it in these (the Aviator's on the Explorer's)
+PANDA_HELD = ("curvature_rate", "path_angle_rate", "t_min", "speeds_kph", "d_low", "d_high", "k2_distances", "k2")
+
+
+def row_problem(r: ModuleRow) -> str:
+  """Why a row disagrees with what this build's panda holds ('' when it agrees). Every built-in row agrees
+  (tests/test_database.py), and a downloaded row must too: the startup bits send its bound, the panda bounds the car by
+  that bound's compiled curve and limit table, and the controller steers by the row, so the row's curve, limit table,
+  preview and limit are the bound's. A row names nothing the panda doesn't hold already."""
+  if r.level not in SupportLevel.__members__:
+    return f"{r.vehicle}: level {r.level!r} is not a support level"
+  if not 0 <= r.ramp_type <= 3:  # two bits on the wire
+    return f"{r.vehicle}: ramp type {r.ramp_type}"
+  if not 0 <= r.panda_bound <= len(M.PANDA_BOUNDS):
+    return f"{r.vehicle}: bound {r.panda_bound} is not in this build"
+  if (r.panda_curve, r.panda_limit) != (M.PANDA_BOUNDS[r.panda_bound - 1] if r.panda_bound else (0, 0)):
+    return f"{r.vehicle}: gain curve {r.panda_curve} and limit table {r.panda_limit} are not bound {r.panda_bound}'s"
+  if r.path_angle != bool(r.panda_curve) or (r.path_angle and (r.preview is None or r.t_start is None or not r.path_angle_run)):
+    return f"{r.vehicle}: path angle needs a gain curve, a preview, its T at start and what was run, and only it has a curve"
+  if r.path_angle:
+    assert r.preview is not None and r.t_start is not None  # narrows the type for ty
+    curve = M.PANDA_CURVES[r.panda_curve - 1]
+    if any(getattr(curve, k) != getattr(r.preview, k) for k in PANDA_HELD) or r.t_start < M.PANDA_CURVES_T_START[r.panda_curve - 1]:
+      return f"{r.vehicle}: its preview is not gain curve {r.panda_curve}'s"
+  if r.panda_limit:
+    table = M.PANDA_LIMITS[r.panda_limit - 1]  # None: comma's cap, for a module with no limit of its own
+    if (table is None) != (r.limit is None) or (table and r.limit and (table.speeds_kph, table.lat_accel) != (r.limit.speeds_kph, r.limit.lat_accel)):
+      return f"{r.vehicle}: its limit is not limit table {r.panda_limit}'s"
+  elif SupportLevel[r.level] in (SupportLevel.full, SupportLevel.curvature):
+    return f"{r.vehicle}: a row BluePilot steers names a limit table"
+  return ""
+
+
 def _problem(f: _File) -> str:
   """Why the build can't use this file ('' when it can)."""
   if (f.format, f.bounds) != (FORMAT, len(M.PANDA_BOUNDS)):
     return f"the downloaded database is for format {f.format} with {f.bounds} bounds, not {FORMAT} with {len(M.PANDA_BOUNDS)}"
   if BUILT_IN_DATABASE.hash not in f.earlier:
     return NOT_NEWER
-  for r in f.rows:
-    if not 0 <= r.panda_bound <= len(M.PANDA_BOUNDS):
-      return f"{r.vehicle}: bound {r.panda_bound} is not in this build"
-  return ""
+  return next((p for r in f.rows if (p := row_problem(r))), "")
 
 
 def read_database(path) -> Database:

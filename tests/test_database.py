@@ -158,3 +158,69 @@ class TestRead(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestRowsAgreeWithThePanda(unittest.TestCase):
+  """What the panda's compiled tables and the startup bits rest on, checked on every row of a file by the same code
+  that checks the build's own rows: a downloaded row can only name what the panda already holds."""
+  def setUp(self):
+    self.path = Path(tempfile.mkdtemp()) / "16.json"
+
+  def used(self, row) -> bool:
+    data = TestRead.file(self, rows=(*M.ROWS, row))
+    self.path.write_text(json.dumps(data))
+    return database.read_database(self.path).source == database.DOWNLOADED
+
+  def test_every_built_in_row_agrees(self):
+    for r in M.ROWS:
+      self.assertEqual(database.row_problem(r), "", r.vehicle)
+    self.assertTrue(self.used(ROW17))
+
+  def test_a_row_whose_curve_or_limit_table_is_not_its_bounds_is_refused(self):
+    for change in ({"panda_curve": 2}, {"panda_limit": 2}, {"panda_bound": 12}, {"panda_bound": 0}):
+      with self.subTest(change=change):
+        self.assertFalse(self.used(dataclasses.replace(ROW17, **change)))
+
+  def test_path_angle_needs_a_curve_a_preview_a_start_and_what_was_run(self):
+    for change in ({"path_angle": False}, {"preview": None}, {"t_start": None}, {"path_angle_run": ""},
+                   {"panda_bound": 4, "panda_curve": 0}):  # bound 4: no curve, the F-150's limit table
+      with self.subTest(change=change):
+        self.assertFalse(self.used(dataclasses.replace(ROW17, **change)))
+    # no path angle, no curve: the F-150's limit table on bound 4
+    self.assertTrue(self.used(dataclasses.replace(ROW17, path_angle=False, path_angle_run="", panda_bound=4, panda_curve=0)))
+
+  def test_a_path_angle_rows_preview_is_its_curves_in_every_number_the_panda_holds(self):
+    p = ROW17.preview
+    for change in ({"k2": (0.197, *p.k2[1:])}, {"d_high": (16.0, *p.d_high[1:])}, {"d_low": (14.0, *p.d_low[1:])},
+                   {"speeds_kph": (0.0, 16.0, *p.speeds_kph[2:])}, {"k2_distances": (11.0, *p.k2_distances[1:])},
+                   {"t_min": 1.3}, {"curvature_rate": 0.004}, {"path_angle_rate": 0.2}):
+      with self.subTest(change=change):
+        self.assertFalse(self.used(dataclasses.replace(ROW17, preview=dataclasses.replace(p, **change))))
+    # what the panda doesn't hold may differ (the Aviator's T per curvature on the Explorer's curve)
+    self.assertTrue(self.used(dataclasses.replace(ROW17, preview=dataclasses.replace(p, t_per_curvature=1000.0))))
+    # and its T at power-up is never under its curve's
+    self.assertFalse(self.used(dataclasses.replace(ROW17, t_start=M.PANDA_CURVES_T_START[0] - 0.1)))
+    self.assertTrue(self.used(dataclasses.replace(ROW17, t_start=M.PANDA_CURVES_T_START[0] + 0.1)))
+
+  def test_a_rows_limit_is_its_panda_tables(self):
+    lim = ROW17.limit
+    for change in ({"limit": dataclasses.replace(lim, lat_accel=(2.9, *lim.lat_accel[1:]))},
+                   {"limit": dataclasses.replace(lim, speeds_kph=(0.0, 1.0, *lim.speeds_kph[2:]))},
+                   {"limit": None}):
+      with self.subTest(change=change):
+        self.assertFalse(self.used(dataclasses.replace(ROW17, **change)))
+    # bound 5: the Explorer's curve and comma's cap (table 4, no limit of its module's own)
+    explorer = next(r for r in M.ROWS if r.panda_bound == 5)
+    new = dataclasses.replace(explorer, vehicle="new", pairs=ROW17.pairs)
+    self.assertTrue(self.used(new))
+    self.assertFalse(self.used(dataclasses.replace(new, limit=ROW17.limit)))
+
+  def test_a_row_must_be_a_support_level_and_steered_rows_name_a_limit_table(self):
+    for change in ({"level": "Full"}, {"level": ""}, {"ramp_type": 4}, {"ramp_type": -1}):
+      with self.subTest(change=change):
+        self.assertFalse(self.used(dataclasses.replace(ROW17, **change)))
+    off = dataclasses.replace(ROW17, path_angle=False, path_angle_run="", panda_bound=0, panda_curve=0, panda_limit=0)
+    for level in ("full", "curvature"):
+      self.assertFalse(self.used(dataclasses.replace(off, level=level)))
+    for level in ("fallback", "not_supported"):
+      self.assertTrue(self.used(dataclasses.replace(off, level=level)))
