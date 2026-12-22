@@ -11,7 +11,7 @@ import argparse
 import hashlib
 import json
 import types
-from dataclasses import asdict, dataclass, fields, is_dataclass
+from dataclasses import asdict, dataclass, fields, is_dataclass, replace
 from pathlib import Path
 from typing import get_args, get_origin
 
@@ -76,11 +76,49 @@ def _decode(tp, value):
   return value
 
 
+@dataclass(frozen=True)
+class _File:
+  """A file's fields, exactly (export writes them)."""
+  format: int
+  bounds: int
+  commit: str
+  date: str
+  hash: str
+  earlier: tuple[str, ...]
+  rows: tuple[ModuleRow, ...]
+
+
+NOT_NEWER = "the downloaded database is not newer than the built-in one"
+
+
+def _refuse_constant(name):
+  raise ValueError(f"{name} is not a number")
+
+
+def _problem(f: _File) -> str:
+  """Why the build can't use this file ('' when it can)."""
+  if (f.format, f.bounds) != (FORMAT, len(M.PANDA_BOUNDS)):
+    return f"the downloaded database is for format {f.format} with {f.bounds} bounds, not {FORMAT} with {len(M.PANDA_BOUNDS)}"
+  if BUILT_IN_DATABASE.hash not in f.earlier:
+    return NOT_NEWER
+  for r in f.rows:
+    if not 0 <= r.panda_bound <= len(M.PANDA_BOUNDS):
+      return f"{r.vehicle}: bound {r.panda_bound} is not in this build"
+  return ""
+
+
 def read_database(path) -> Database:
-  """The database a car start uses: the file at path when usable, else the build's own with the reason."""
-  data = json.loads(Path(path).read_text())
-  rows = tuple(_decode(ModuleRow, r) for r in data["rows"])
-  return Database(rows, data["hash"], DOWNLOADED, data["commit"], data["date"])
+  """The database a car start uses: the file at path when it is usable, else the build's own, with the reason the
+  file was not used. No path: the build's own. The file is used whole or not at all."""
+  if not path:
+    return BUILT_IN_DATABASE
+  try:
+    f = _decode(_File, json.loads(Path(path).read_text(), parse_constant=_refuse_constant))
+  except (OSError, ValueError, TypeError) as e:  # missing, unreadable, not JSON, or not the fields and types export writes
+    return replace(BUILT_IN_DATABASE, reason=f"the downloaded database can't be read: {e}")
+  if problem := _problem(f):
+    return replace(BUILT_IN_DATABASE, reason=problem)
+  return Database(f.rows, f.hash, DOWNLOADED, f.commit, f.date)
 
 
 def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS, bounds=M.PANDA_BOUNDS) -> list[str]:

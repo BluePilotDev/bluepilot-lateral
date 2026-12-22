@@ -6,6 +6,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from ..core import database, module_tables as M
 
@@ -23,7 +24,9 @@ class TestExport(unittest.TestCase):
 
   def test_a_file_reads_back_to_the_rows_it_was_built_from(self):
     export(self.out)
-    db = database.read_database(self.out / database.file_name())
+    # read by a build whose own database was published before (EARLIER): the file is newer than it
+    with mock.patch.object(database, "BUILT_IN_DATABASE", dataclasses.replace(database.BUILT_IN_DATABASE, hash=EARLIER)):
+      db = database.read_database(self.out / database.file_name())
     self.assertEqual(db.reason, "")
     self.assertEqual(db.rows, M.ROWS)
     self.assertEqual((db.source, db.commit, db.date), (database.DOWNLOADED, COMMIT, DATE))
@@ -63,6 +66,94 @@ class TestExport(unittest.TestCase):
     for changed in (dataclasses.replace(M.ROWS[0], preview=preview), dataclasses.replace(M.ROWS[0], basis="other")):
       self.assertNotEqual(database.database_hash((changed, *M.ROWS[1:])), database.BUILT_IN_DATABASE.hash)
     self.assertNotEqual(database.database_hash(M.ROWS[:-1]), database.BUILT_IN_DATABASE.hash)
+
+
+ROW17 = dataclasses.replace(M.ROWS[0], vehicle="new", pairs=(("ZZ9Z-14D003-AA", "ZZ9Z-14D007-AA"),))  # a new row on bound 1
+
+
+class TestRead(unittest.TestCase):
+  """A file is used whole or not at all: anything wrong with it and the car start uses the build's own rows."""
+  def setUp(self):
+    self.path = Path(tempfile.mkdtemp()) / "16.json"
+
+  def file(self, rows=(*M.ROWS, ROW17), **header):
+    data = {"format": database.FORMAT, "bounds": len(M.PANDA_BOUNDS), "commit": COMMIT, "date": DATE, "hash": "b" * 64,
+            "earlier": [EARLIER, database.BUILT_IN_DATABASE.hash], "rows": database.rows_json(rows)}
+    return data | header
+
+  def read(self, data):
+    self.path.write_text(data if isinstance(data, str) else json.dumps(data))
+    return database.read_database(self.path)
+
+  def assertRefused(self, data, reason=None):
+    db = self.read(data)
+    self.assertEqual((db.rows, db.hash, db.source, db.commit, db.date),
+                     (M.ROWS, database.BUILT_IN_DATABASE.hash, database.BUILT_IN, "", ""))
+    self.assertTrue(db.reason)
+    if reason is not None:
+      self.assertEqual(db.reason, reason)
+    return db.reason
+
+  def test_a_usable_file_replaces_the_built_in_rows_entirely(self):
+    db = self.read(self.file(rows=(ROW17,)))
+    self.assertEqual((db.rows, db.hash, db.source, db.commit, db.date, db.reason), ((ROW17,), "b" * 64, database.DOWNLOADED, COMMIT, DATE, ""))
+
+  def test_no_file_is_the_built_in_database(self):
+    self.assertIs(database.read_database(None), database.BUILT_IN_DATABASE)
+    self.assertIs(database.read_database(""), database.BUILT_IN_DATABASE)
+    db = database.read_database(self.path)  # a path with no file there
+    self.assertEqual((db.rows, db.source), (M.ROWS, database.BUILT_IN))
+    self.assertTrue(db.reason)
+
+  def test_a_file_that_does_not_parse_is_refused(self):
+    for text in ("", "{", "[]", "null", '"rows"', b"\xff".decode("latin-1")):
+      with self.subTest(text=text):
+        self.assertRefused(text)
+    self.assertRefused(json.dumps(self.file()).replace("2.0", "NaN", 1))  # not a number
+    self.assertRefused(json.dumps(self.file()).replace("2.0", "Infinity", 1))
+
+  def test_a_missing_or_unknown_field_is_refused(self):
+    data = self.file()
+    for key in data:
+      with self.subTest(missing=key):
+        self.assertRefused({k: v for k, v in data.items() if k != key})
+    self.assertRefused(data | {"extra": 1})
+    for change in ({"extra": 1}, {"preview": {**data["rows"][0]["preview"], "extra": 1}}):
+      with self.subTest(row=change):
+        self.assertRefused(data | {"rows": [data["rows"][0] | change, *data["rows"][1:]]})
+    row = dict(data["rows"][0])
+    del row["at_once"]
+    self.assertRefused(data | {"rows": [row, *data["rows"][1:]]})
+
+  def test_a_field_of_the_wrong_type_is_refused(self):
+    data = self.file()
+    first = data["rows"][0]
+    for change in ({"panda_bound": True}, {"panda_bound": 1.0}, {"panda_bound": "1"}, {"path_angle": 1}, {"t_start": "2.0"},
+                   {"vehicle": None}, {"pairs": [["ML3V-14D003-BD"]]}, {"pairs": "ML3V"}, {"limit": [1.0]},
+                   {"preview": {**first["preview"], "k2": 0.1}}, {"preview": {**first["preview"], "t_max": None}}):
+      with self.subTest(change=change):
+        self.assertRefused(data | {"rows": [first | change, *data["rows"][1:]]})
+    for change in ({"format": "1"}, {"bounds": 16.0}, {"earlier": database.BUILT_IN_DATABASE.hash}, {"commit": 1}, {"rows": {}}):
+      with self.subTest(change=change):
+        self.assertRefused(data | change)
+
+  def test_a_file_for_another_format_or_bound_count_is_refused(self):
+    for change in ({"format": database.FORMAT + 1}, {"format": 0}, {"bounds": len(M.PANDA_BOUNDS) + 1},
+                   {"bounds": len(M.PANDA_BOUNDS) - 1}):
+      with self.subTest(change=change):
+        self.assertRefused(self.file(**change))
+
+  def test_a_file_not_newer_than_the_build_is_refused(self):
+    """Newer only when the build's own database is among those published before the file's."""
+    self.assertEqual(self.assertRefused(self.file(earlier=[EARLIER])), database.NOT_NEWER)
+    self.assertEqual(self.assertRefused(self.file(earlier=[])), database.NOT_NEWER)
+    # the build's own database published again (a revert): its own hash is never among its earlier ones
+    self.assertEqual(self.assertRefused(self.file(hash=database.BUILT_IN_DATABASE.hash, earlier=[EARLIER])), database.NOT_NEWER)
+
+  def test_a_row_naming_a_bound_the_build_lacks_is_refused(self):
+    for bound in (len(M.PANDA_BOUNDS) + 1, 32, -1):
+      with self.subTest(bound=bound):
+        self.assertRefused(self.file(rows=(*M.ROWS, dataclasses.replace(ROW17, panda_bound=bound))))
 
 
 if __name__ == "__main__":
