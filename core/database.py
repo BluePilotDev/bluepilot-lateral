@@ -153,16 +153,18 @@ def read_database(path) -> Database:
   return Database(f.rows, f.hash, DOWNLOADED, f.commit, f.date)
 
 
-def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS, bounds=M.PANDA_BOUNDS) -> list[str]:
+def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS) -> list[str]:
   """Write one file per bound count from FIRST_BOUND_COUNT to this build's, each with the rows that name a bound it
   has, a SHA-256 beside each, and the history with this database added. Returns that history. A database that is
-  already the last one published writes nothing."""
+  already the last one published writes nothing; one with a row the panda's tables disagree with, nothing either."""
+  if problems := [p for r in rows if (p := row_problem(r))]:
+    raise ValueError("; ".join(problems))
   out = Path(out_dir)
   new = database_hash(rows)
   if history and history[-1] == new:
     return history
   earlier = [h for h in history if h != new]
-  for count in range(FIRST_BOUND_COUNT, len(bounds) + 1):
+  for count in range(FIRST_BOUND_COUNT, len(M.PANDA_BOUNDS) + 1):
     text = json.dumps({"format": FORMAT, "bounds": count, "commit": commit, "date": date, "hash": new, "earlier": earlier,
                        "rows": rows_json(r for r in rows if r.panda_bound <= count)}, indent=1, sort_keys=True) + "\n"
     path = out / file_name(count)
@@ -172,3 +174,20 @@ def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS, bou
   history = [*history, new]
   (out / HISTORY).write_text(json.dumps(history, indent=1) + "\n")
   return history
+
+
+def main(argv=None) -> None:
+  """CI's export (.github/workflows/publish-database.yml), into a checkout of the `database` branch: adds to the
+  history.json found there."""
+  parser = argparse.ArgumentParser(description="Export BluePilot's database to one JSON file per bound count.")
+  parser.add_argument("out", help="the folder to write into: a checkout of the database branch")
+  parser.add_argument("--commit", required=True, help="the library commit the rows come from")
+  parser.add_argument("--date", required=True, help="that commit's date")
+  args = parser.parse_args(argv)
+  history_path = Path(args.out) / HISTORY
+  history = json.loads(history_path.read_text()) if history_path.exists() else []
+  export(args.out, args.commit, args.date, history)
+
+
+if __name__ == "__main__":
+  main()

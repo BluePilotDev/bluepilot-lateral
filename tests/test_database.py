@@ -22,7 +22,8 @@ EARLIER = "a" * 64  # a database published before this build's
 
 
 def export(out: Path, history=(EARLIER,), rows=M.ROWS, bounds=M.PANDA_BOUNDS):
-  return database.export(out, COMMIT, DATE, list(history), rows, bounds)
+  with mock.patch.object(M, "PANDA_BOUNDS", bounds):  # a later table, with more bounds
+    return database.export(out, COMMIT, DATE, list(history), rows)
 
 
 class TestExport(unittest.TestCase):
@@ -62,6 +63,33 @@ class TestExport(unittest.TestCase):
     history = ["1" * 64, database.database_hash(M.ROWS)]
     self.assertEqual(export(self.out, history), history)
     self.assertEqual(list(self.out.iterdir()), [])
+
+  def test_the_command_line_adds_to_the_history_in_its_folder(self):
+    (self.out / "history.json").write_text(json.dumps(["1" * 64]))
+    database.main([str(self.out), "--commit", COMMIT, "--date", DATE])
+    self.assertEqual(json.loads((self.out / "history.json").read_text()), ["1" * 64, database.BUILT_IN_DATABASE.hash])
+    self.assertEqual(json.loads((self.out / database.file_name()).read_text())["earlier"], ["1" * 64])
+    database.main([str(self.out), "--commit", COMMIT, "--date", DATE])  # again: unchanged, nothing added
+    self.assertEqual(len(json.loads((self.out / "history.json").read_text())), 2)
+
+  def test_a_row_the_panda_tables_disagree_with_is_never_published(self):
+    bad = dataclasses.replace(M.ROWS[0], panda_limit=2)
+    with self.assertRaises(ValueError):
+      export(self.out, rows=(*M.ROWS, bad))
+    self.assertEqual(list(self.out.iterdir()), [])
+
+  def test_the_format_names_the_fields(self):
+    """A file holds every field of every row: a change to ModuleRow's fields, or its tables', is a new format, or
+    builds reading this one would refuse every file published after it (bump FORMAT and pin the new fields here)."""
+    names = {t.__name__: tuple(f.name for f in dataclasses.fields(t)) for t in (M.ModuleRow, M.ModulePreview, M.ModuleLimit, M.Source)}
+    self.assertEqual((database.FORMAT, names), (1, {
+      "ModuleRow": ("vehicle", "pairs", "level", "note", "preview", "limit", "t_start", "evidence", "basis", "path_angle",
+                    "path_angle_run", "panda_curve", "ramp_type", "lent", "panda_limit", "panda_bound", "at_once"),
+      "ModulePreview": ("sources", "t_max", "t_min", "t_per_curvature", "t_precision", "t_rise", "t_fall", "speeds_kph", "d_low",
+                        "d_high", "k2_distances", "k2", "curvature_rate", "path_angle_rate"),
+      "ModuleLimit": ("sources", "speeds_kph", "lat_accel"),
+      "Source": ("strategy", "data_file", "sha256"),
+    }))
 
   def test_the_hash_is_of_every_number_of_every_row(self):
     """Hashed from the rows themselves when the library loads: any change to a row changes it, the same rows give the
