@@ -240,15 +240,18 @@ def read_database(path) -> Database:
 def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS) -> list[str]:
   """Write one file per bound count from FIRST_BOUND_COUNT to this build's, each with the rows that name a bound it
   has, a SHA-256 beside each, and the history with this database added. Returns that history. A database that is
-  already the last one published writes nothing; one with a row the panda's tables disagree with, nothing either."""
+  already the last one published writes nothing when this format's files are there, and only them when they are not;
+  one that fails the checks a build's own rows pass (rows_problem) writes nothing."""
   if problem := rows_problem(rows):
     raise ValueError(problem)
   out = Path(out_dir)
   new = database_hash(rows)
-  if history and history[-1] == new:
+  counts = range(FIRST_BOUND_COUNT, len(M.PANDA_BOUNDS) + 1)
+  published = bool(history) and history[-1] == new
+  if published and all((out / file_name(count)).exists() for count in counts):
     return history
   earlier = [h for h in history if h != new]
-  for count in range(FIRST_BOUND_COUNT, len(M.PANDA_BOUNDS) + 1):
+  for count in counts:
     kept = [r for r in rows if r.panda_bound <= count]
     text = json.dumps({"format": FORMAT, "bounds": count, "commit": commit, "date": date, "hash": new, "earlier": earlier,
                        "rows": rows_json(kept), "rows_hash": json_hash(rows_json(kept)),
@@ -257,6 +260,8 @@ def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS) -> 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     path.with_name(path.name + ".sha256").write_text(f"{hashlib.sha256(text.encode()).hexdigest()}  {path.name}\n")
+  if published:  # another format's files for a database already published: the history stays as it is
+    return history
   history = [*history, new]
   (out / HISTORY).write_text(json.dumps(history, indent=1) + "\n")
   return history

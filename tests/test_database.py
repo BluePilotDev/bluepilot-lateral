@@ -76,9 +76,21 @@ class TestExport(unittest.TestCase):
     self.assertEqual(json.loads((self.out / database.file_name()).read_text())["earlier"], [b])
 
   def test_an_unchanged_database_publishes_nothing(self):
+    history = export(self.out, ("1" * 64,))
+    files = {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()}
+    with mock.patch.object(Path, "write_text") as write:
+      self.assertEqual(export(self.out, history), history)
+    write.assert_not_called()
+    self.assertEqual({p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()}, files)
+
+  def test_a_new_format_writes_its_files_for_a_database_already_published(self):
+    """The database is the last published, but under another format: this format's files are written, the history
+    left as it is (the database is not a new one)."""
     history = ["1" * 64, database.database_hash(M.ROWS)]
     self.assertEqual(export(self.out, history), history)
-    self.assertEqual(list(self.out.iterdir()), [])
+    data = json.loads((self.out / database.file_name()).read_text())
+    self.assertEqual((data["hash"], data["earlier"]), (history[-1], ["1" * 64]))
+    self.assertFalse((self.out / "history.json").exists())  # unchanged: never rewritten
 
   def test_the_command_line_adds_to_the_history_in_its_folder(self):
     (self.out / "history.json").write_text(json.dumps(["1" * 64]))
@@ -119,6 +131,8 @@ class TestExport(unittest.TestCase):
     # the side tables are the database's too
     self.assertNotEqual(database.database_hash(M.ROWS, limit_status_on_0x417=M.LIMIT_STATUS_ON_0X417[1:]), database.BUILT_IN_DATABASE.hash)
     self.assertNotEqual(database.database_hash(M.ROWS, superseded=M.SUPERSEDED[1:]), database.BUILT_IN_DATABASE.hash)
+    # the 0x417 list's order is part of it: the export writes it in the table's order, so the same table hashes the same
+    self.assertNotEqual(database.database_hash(M.ROWS, limit_status_on_0x417=M.LIMIT_STATUS_ON_0X417[::-1]), database.BUILT_IN_DATABASE.hash)
     self.assertNotEqual(database.database_hash(M.ROWS[:-1]), database.BUILT_IN_DATABASE.hash)
 
 
