@@ -44,13 +44,21 @@ jobs:
         else  # the first publish
           git -C lib worktree add -q --orphan -b database ../pub
         fi
-        lib/.github/publish_database.sh lib pub
+        status=0
+        lib/.github/publish_database.sh lib pub "$RUNNER_TEMP/skipped" || status=$?
+        if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
+          exit "$status"  # failed before it finished: nothing pushed
+        fi
         git -C pub add -A
         if git -C pub diff --cached --quiet; then
           echo "nothing new on main since the last publish"
-          exit 0
+        else
+          git -C pub -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Database from main at $(git -C lib rev-parse --short HEAD)"
+          git -C pub push -q origin database
+          echo "published up to $(git -C lib rev-parse --short HEAD)"
         fi
-        git -C pub -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-          commit -q -m "Database from main at $(git -C lib rev-parse --short HEAD)"
-        git -C pub push -q origin database
-        echo "published up to $(git -C lib rev-parse --short HEAD)"
+        if [ "$status" -eq 3 ]; then  # exit 3: commits skipped, the rest published; builds cut from those never update
+          echo "::error::the database was not exported at: $(tr '\n' ' ' < "$RUNNER_TEMP/skipped")"
+          exit 1
+        fi
