@@ -175,8 +175,8 @@ def row_problem(r: ModuleRow) -> str:
 
 def rows_problem(rows, limit_status_on_0x417=M.LIMIT_STATUS_ON_0X417, superseded=M.SUPERSEDED) -> str:
   """Why these rows and side tables can't be a database ('' when they can): a row's own problem (row_problem), a pair
-  in two rows (it would match the first only), a row for a replaced level (never matched: the level's reason is), or a
-  side table naming something not a part number. The built-in ones pass (tests/test_strategy.py
+  in two rows (it would match the first only), a strategy with a '*' pair in another row too, a row for a replaced level
+  (never matched: the level's reason is), or a side table naming something not a part number. The built-in ones pass (tests/test_strategy.py
   test_rows_are_consistent)."""
   if not all(is_part_number(s) for s in (*limit_status_on_0x417, *(s for s, _, _ in superseded))):
     return "a side table names something not a part number"
@@ -187,7 +187,13 @@ def rows_problem(rows, limit_status_on_0x417=M.LIMIT_STATUS_ON_0X417, superseded
     if pair in seen or pair[0] in replaced:
       return f"{pair} is in two rows, or its strategy is a replaced level"
     seen.add(pair)
-  return ""
+  # a '*' pair matches every data file of its strategy: that strategy in another row would be caught by whichever is first
+  rows_of: dict[str, set[int]] = {}
+  for i, r in enumerate(rows):
+    for strategy, _ in r.pairs:
+      rows_of.setdefault(strategy, set()).add(i)
+  wild = {strategy for r in rows for strategy, data_file in r.pairs if data_file == ANY_DATA_FILE}
+  return next((f"{strategy} has a '*' pair and is in another row" for strategy in wild if len(rows_of[strategy]) > 1), "")
 
 
 def _rising(xs) -> bool:

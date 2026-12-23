@@ -361,6 +361,18 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
       with self.subTest(pairs=pairs):
         self.assertFalse(self.used(dataclasses.replace(ROW17, pairs=pairs)))
     self.assertTrue(self.used(dataclasses.replace(ROW17, pairs=(("ZZ9Z-14D003-AA", "*"),), lent="the BD row's numbers")))
+    # with its own exact pairs beside it in the same row, too
+    self.assertTrue(self.used(dataclasses.replace(ROW17, pairs=(("ZZ9Z-14D003-AA", "ZZ9Z-14D007-AA"), ("ZZ9Z-14D003-AA", "*")), lent="x")))
+
+  def test_a_wildcards_strategy_is_in_no_other_row(self):
+    """A '*' pair matches every data file of its strategy, so another row of that strategy would be caught by whichever
+    comes first: a strategy with a '*' pair is in that row only (the built-in rows hold no '*' at all)."""
+    wild = dataclasses.replace(ROW17, pairs=(("ML3V-14D003-BD", "*"),), lent="x")
+    self.path.write_text(json.dumps(file_data(rows=(wild, *M.ROWS))))
+    self.assertEqual(database.read_database(self.path).source, database.BUILT_IN)
+    self.path.write_text(json.dumps(file_data(rows=(*M.ROWS, wild))))
+    self.assertEqual(database.read_database(self.path).source, database.BUILT_IN)
+    self.assertEqual([r.vehicle for r in M.ROWS if any(d == database.ANY_DATA_FILE for _, d in r.pairs)], [])
 
   def test_the_pair_check_is_linear(self):
     """Many rows checked at once: a pair looked up in a set, not in every pair before it."""
