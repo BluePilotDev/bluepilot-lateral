@@ -49,6 +49,9 @@ class Database:
   commit: str = ""         # a downloaded one's library commit
   date: str = ""           # and that commit's date
   reason: str = ""         # why a file given was not used; "" when none was given or it was used
+  # the side tables keyed by strategy like the rows (module_tables.LIMIT_STATUS_ON_0X417, SUPERSEDED)
+  limit_status_on_0x417: tuple[str, ...] = M.LIMIT_STATUS_ON_0X417
+  superseded: tuple[tuple[str, str, str], ...] = M.SUPERSEDED
 
 
 def rows_json(rows) -> list:
@@ -61,9 +64,9 @@ def json_hash(value) -> str:
   return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def database_hash(rows) -> str:
-  """The rows' hash (json_hash of every field of every row)."""
-  return json_hash(rows_json(rows))
+def database_hash(rows, limit_status_on_0x417=M.LIMIT_STATUS_ON_0X417, superseded=M.SUPERSEDED) -> str:
+  """A database's hash: json_hash of every field of every row and both side tables."""
+  return json_hash({"rows": rows_json(rows), "limit_status_on_0x417": limit_status_on_0x417, "superseded": superseded})
 
 
 def file_name(bound_count: int = len(M.PANDA_BOUNDS)) -> str:
@@ -114,6 +117,8 @@ class _File:
   earlier: tuple[str, ...]
   rows: tuple[ModuleRow, ...]
   rows_hash: str  # json_hash of the file's own rows, as written
+  limit_status_on_0x417: tuple[str, ...]
+  superseded: tuple[tuple[str, str, str], ...]
 
 
 NOT_NEWER = "the downloaded database is not newer than the built-in one"
@@ -164,15 +169,19 @@ def row_problem(r: ModuleRow) -> str:
   return ""
 
 
-def rows_problem(rows) -> str:
-  """Why these rows can't be a database ('' when they can): a row's own problem (row_problem), or a pair in two rows,
-  which would match the first only. The built-in rows pass (tests/test_strategy.py test_rows_are_consistent)."""
+def rows_problem(rows, limit_status_on_0x417=M.LIMIT_STATUS_ON_0X417, superseded=M.SUPERSEDED) -> str:
+  """Why these rows and side tables can't be a database ('' when they can): a row's own problem (row_problem), a pair
+  in two rows (it would match the first only), a row for a replaced level (never matched: the level's reason is), or a
+  side table naming something not a part number. The built-in ones pass (tests/test_strategy.py
+  test_rows_are_consistent)."""
+  if not all(is_part_number(s) for s in (*limit_status_on_0x417, *(s for s, _, _ in superseded))):
+    return "a side table names something not a part number"
   if problem := next((p for r in rows if (p := row_problem(r))), ""):
     return problem
-  seen = set()
+  replaced, seen = {s for s, _, _ in superseded}, set()
   for pair in (pair for r in rows for pair in r.pairs):
-    if pair in seen:
-      return f"{pair} is in two rows"
+    if pair in seen or pair[0] in replaced:
+      return f"{pair} is in two rows, or its strategy is a replaced level"
     seen.add(pair)
   return ""
 
@@ -195,7 +204,7 @@ def _problem(f: _File) -> str:
     return f"the downloaded database is for format {f.format} with {f.bounds} bounds, not {FORMAT} with {len(M.PANDA_BOUNDS)}"
   if BUILT_IN_DATABASE.hash not in f.earlier:
     return NOT_NEWER
-  return rows_problem(f.rows)
+  return rows_problem(f.rows, f.limit_status_on_0x417, f.superseded)
 
 
 def read_database(path) -> Database:
@@ -217,7 +226,8 @@ def read_database(path) -> Database:
     return replace(BUILT_IN_DATABASE, reason=f"the downloaded database can't be read: {e!r}")
   if problem:
     return replace(BUILT_IN_DATABASE, reason=problem)
-  return Database(f.rows, f.hash, DOWNLOADED, f.commit, f.date)
+  return Database(f.rows, f.hash, DOWNLOADED, f.commit, f.date, limit_status_on_0x417=f.limit_status_on_0x417,
+                  superseded=f.superseded)
 
 
 def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS) -> list[str]:
@@ -234,7 +244,8 @@ def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS) -> 
   for count in range(FIRST_BOUND_COUNT, len(M.PANDA_BOUNDS) + 1):
     kept = [r for r in rows if r.panda_bound <= count]
     text = json.dumps({"format": FORMAT, "bounds": count, "commit": commit, "date": date, "hash": new, "earlier": earlier,
-                       "rows": rows_json(kept), "rows_hash": database_hash(kept)}, indent=1, sort_keys=True) + "\n"
+                       "rows": rows_json(kept), "rows_hash": json_hash(rows_json(kept)),
+                       "limit_status_on_0x417": M.LIMIT_STATUS_ON_0X417, "superseded": M.SUPERSEDED}, indent=1, sort_keys=True) + "\n"
     path = out / file_name(count)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)

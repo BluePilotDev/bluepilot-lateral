@@ -487,13 +487,11 @@ class TestStrategyTable(unittest.TestCase):
   def test_rows_are_consistent(self):
     from ..core.database import rows_problem
     # what a downloaded database is held to as well: every row names a pair, each two part numbers ('*' only with a
-    # loan), no pair in two rows, ramp type, a limit's
+    # loan), no pair in two rows, no row for a replaced level, the side tables part numbers, ramp type, a limit's
     # points, path angle on a full row, the fallback's ramp type on a row kept on the fallback (and the panda's tables)
     self.assertEqual(rows_problem(M.ROWS), "")
     for row in strategy.STRATEGY_TABLE:
       with self.subTest(row=row.vehicle):
-        for s, _ in row.modules:
-          self.assertNotIn(s, strategy.SUPERSEDED)
         self.assertTrue(row.precision in (0, 1))
         self.assertTrue(row.note)
         if row.preview is not None:
@@ -576,14 +574,13 @@ class TestStrategyTable(unittest.TestCase):
   def test_no_module_number_is_typed(self):
     """Every pair, table, rate and start time the library or the panda uses is an object of the database files
     (core/module_tables.py, safety/ford_gain_curves.h), read from each module's own calibration and the confirmed
-    results: the rows are the database rows, strategy.py types no data file and no strategy outside the
-    support row's superseded levels, and neither layer types a module's start time."""
+    results: the rows are the database rows, strategy.py types no data file and no strategy (the replaced
+    levels are module_tables.SUPERSEDED), and neither layer types a module's start time."""
     import pathlib
     import re
     lib = pathlib.Path(strategy.__file__).parent.parent
     src = (lib / "core" / "strategy.py").read_text()
-    superseded = src[src.index("SUPERSEDED:"):src.index("def _superseded_reason")]
-    code = "\n".join(line for line in src.replace(superseded, "").splitlines() if not line.lstrip().startswith("#"))
+    code = "\n".join(line for line in src.splitlines() if not line.lstrip().startswith("#"))
     self.assertEqual(re.findall(r"[A-Z0-9]{4}-14D00[0-9]-[A-Z]{2,3}", code), [])
     for path in ("core/limits.py", "safety/ford.h", "safety/lateral.h"):
       self.assertNotIn("PREVIEW_TIME_AT_START", (lib / path).read_text(), path)

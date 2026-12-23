@@ -404,23 +404,12 @@ UNKNOWN_DATA_FILE = "This steering software is in BluePilot's database, with ano
 KEPT_ON_FALLBACK = "This steering software is known, and not yet supported"
 NOT_SUPPORTED = "This steering module has no lane centering, so BluePilot can't steer it"
 MATCHED = "Steering software and data file match BluePilot's database"
-OLDER_SOFTWARE = "This steering software is older than Ford's current level"
-SERVICE_MESSAGE_53105 = ("Ford has a service message for wheel oscillation with lane centering on some 2024 F-150s (SSM 53105). " +
-                         "Ask a Ford dealer to update the power steering module")
-
-# old software levels Ford has replaced: shown with a message telling the owner to get the update
-# Software levels Ford has replaced. They have no row and stay on the fallback; the reason says what
-# the owner can do. Strategy -> the reason by calibration prefix, "" for any other calibration or none.
-# The 2024 F-150's first level: Ford's update for it is the level the 2024-26 row is for, and
-# its service message (SSM 53105) names the trucks whose calibration is in this family.
-SUPERSEDED: dict[str, dict[str, str]] = {
-  "RL34-14D003-AD": {"RL34-14D004-E": SERVICE_MESSAGE_53105, "": OLDER_SOFTWARE},
-}
+OLDER_SOFTWARE, SERVICE_MESSAGE_53105 = M.OLDER_SOFTWARE, M.SERVICE_MESSAGE_53105  # the replaced levels' reasons
 
 
-# is this an old, replaced level? returns the message, or ""
-def _superseded_reason(identity: PscmIdentity) -> str:
-  reasons = SUPERSEDED.get(identity.strategy, {})  # messages for this software, if any
+# is this an old, replaced level (module_tables.SUPERSEDED, or the car start's database's)? returns the message, or ""
+def _superseded_reason(identity: PscmIdentity, superseded) -> str:
+  reasons = {prefix: reason for strategy, prefix, reason in superseded if strategy == identity.strategy}  # for this software
   # pick the one matching the calibration prefix, else the general one
   return next((reason for prefix, reason in reasons.items() if prefix and identity.calibration.startswith(prefix)), reasons.get("", ""))
 
@@ -430,13 +419,14 @@ def match_strategy(identity: PscmIdentity, table: tuple[StrategyRow, ...] | None
   """The table row for a steering module: one of its exact pairs of strategy and data file, or none. Looked up in
   the database this car start uses (use_database) unless a test passes a table."""
   if table is not None:
-    return _match(identity, table)
-  return replace(_match(identity, STRATEGY_TABLE if _downloaded_table is None else _downloaded_table), database=_database)
+    return _match(identity, table, M.SUPERSEDED)
+  table = STRATEGY_TABLE if _downloaded_table is None else _downloaded_table
+  return replace(_match(identity, table, _database.superseded), database=_database)
 
 
-def _match(identity: PscmIdentity, table: tuple[StrategyRow, ...]) -> StrategyMatch:
-  if superseded := _superseded_reason(identity):  # replaced software: fallback, with the "update it" message
-    return StrategyMatch(identity, None, superseded)  # (no row)
+def _match(identity: PscmIdentity, table: tuple[StrategyRow, ...], superseded) -> StrategyMatch:
+  if reason := _superseded_reason(identity, superseded):  # replaced software: fallback, with the "update it" message
+    return StrategyMatch(identity, None, reason)  # (no row)
   if not identity.strategy or not identity.data_file:  # software or data file missing: fallback, "didn't answer"
     return StrategyMatch(identity, None, NO_ANSWER)  # (no row)
   if not any(identity.strategy in row.strategies for row in table):  # software not in any row: fallback, "not in the database"
@@ -461,8 +451,8 @@ def match_car(CP, table: tuple[StrategyRow, ...] | None = None) -> StrategyMatch
 def status_on_0x417(car_fw) -> bool:
   """Whether the steering module of this firmware list (CarParams.carFw, or the list car init has before it is
   stored) sends its lane-centering status on 0x417 (TrailerAid_Data2) byte 2 rather than 0x3CC, by its software
-  part number (module_tables.LIMIT_STATUS_ON_0X417)."""
-  return PscmIdentity.from_car_fw(car_fw).strategy in M.LIMIT_STATUS_ON_0X417  # true if this software is one of them
+  part number (module_tables.LIMIT_STATUS_ON_0X417, or the car start's database's: use_database)."""
+  return PscmIdentity.from_car_fw(car_fw).strategy in _database.limit_status_on_0x417  # true if this software is one of them
 
 
 # same question, asked from the car's parameters

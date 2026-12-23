@@ -101,6 +101,9 @@ class TestExport(unittest.TestCase):
     preview = dataclasses.replace(M.PREVIEW_F150_2021, k2=(0.197, *M.PREVIEW_F150_2021.k2[1:]))  # the first row's
     for changed in (dataclasses.replace(M.ROWS[0], preview=preview), dataclasses.replace(M.ROWS[0], basis="other")):
       self.assertNotEqual(database.database_hash((changed, *M.ROWS[1:])), database.BUILT_IN_DATABASE.hash)
+    # the side tables are the database's too
+    self.assertNotEqual(database.database_hash(M.ROWS, limit_status_on_0x417=M.LIMIT_STATUS_ON_0X417[1:]), database.BUILT_IN_DATABASE.hash)
+    self.assertNotEqual(database.database_hash(M.ROWS, superseded=M.SUPERSEDED[1:]), database.BUILT_IN_DATABASE.hash)
     self.assertNotEqual(database.database_hash(M.ROWS[:-1]), database.BUILT_IN_DATABASE.hash)
 
 
@@ -111,7 +114,8 @@ def file_data(rows=(*M.ROWS, ROW17), **header) -> dict:
   """A file as export writes it for this build, newer than the build, with these rows; header: fields changed."""
   data = {"format": database.FORMAT, "bounds": len(M.PANDA_BOUNDS), "commit": COMMIT, "date": DATE, "hash": "b" * 64,
           "earlier": [EARLIER, database.BUILT_IN_DATABASE.hash], "rows": database.rows_json(rows),
-          "rows_hash": database.database_hash(rows)}
+          "rows_hash": database.json_hash(database.rows_json(rows)),
+          "limit_status_on_0x417": list(M.LIMIT_STATUS_ON_0X417), "superseded": [list(t) for t in M.SUPERSEDED]}
   return data | header
 
 
@@ -307,6 +311,14 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
     self.assertTrue(database.rows_problem((ROW17, dataclasses.replace(ROW17, vehicle="again"))))
     self.assertEqual(database.rows_problem(M.ROWS), "")
 
+  def test_the_side_tables_name_part_numbers_and_no_row_runs_a_replaced_level(self):
+    old = next(s for s, _, _ in M.SUPERSEDED)
+    for header in ({"limit_status_on_0x417": ["x"]}, {"superseded": [["x", "", "replaced"]]}, {"superseded": [["ZZ9Z-14D003-AA", ""]]}):
+      with self.subTest(header=header):
+        self.path.write_text(json.dumps(file_data(rows=(ROW17,), **header)))
+        self.assertEqual(database.read_database(self.path).source, database.BUILT_IN)
+    self.assertFalse(self.used(dataclasses.replace(ROW17, pairs=((old, "ZZ9Z-14D007-AA"),))))
+
   def test_every_pair_is_two_part_numbers_and_a_wildcard_only_with_a_loan(self):
     """As the built-in rows are: a pair the module could never answer is refused, and a '*' data file, which matches
     every data file of its strategy, only on a row that names the loan (ModuleRow.lent)."""
@@ -388,6 +400,22 @@ class TestCarStart(unittest.TestCase):
     self.assertEqual((bits, lateral.match.row, match.database.source), (CLASSIC, None, database.BUILT_IN))
     self.assertTrue("can't be built" in match.database.reason)
     self.assertEqual(self.start(F150_2021)[0], firmware_bits(1))
+
+  def test_the_side_tables_are_the_car_starts_database_too(self):
+    """Which modules send their status on 0x417, and which levels Ford replaced, are keyed by strategy like the rows: a
+    downloaded database carries both, and every reader of that car start reads its own."""
+    new, old = UNKNOWN[0], next(s for s, _, _ in M.SUPERSEDED)
+    explorer = car_params(CAR.FORD_EXPLORER_MK6, ("ZZ9Z-14D003-AA", "ZZ9Z-14D007-AA"))
+    self.assertFalse(strategy.status_on_0x417(explorer.carFw))
+    match = self.start(UNKNOWN, limit_status_on_0x417=[*M.LIMIT_STATUS_ON_0X417, new], superseded=[["ZZ9Y-14D003-AA", "", "replaced"]])[2]
+    self.assertEqual(match.database.source, database.DOWNLOADED)
+    self.assertTrue(strategy.status_on_0x417(explorer.carFw))
+    self.assertTrue(strategy.limit_status_on_0x417(explorer))
+    self.assertEqual(strategy.match_strategy(strategy.PscmIdentity("ZZ9Y-14D003-AA", "ZZ9Z-14D007-AB")).reason, "replaced")
+    self.assertEqual(strategy.match_strategy(strategy.PscmIdentity(old, "RL34-14D007-ECD")).reason, strategy.UNKNOWN_STRATEGY)
+    self.start(UNKNOWN, path=False)  # the next car start, without the file: the build's own again
+    self.assertFalse(strategy.status_on_0x417(explorer.carFw))
+    self.assertEqual(strategy.match_strategy(strategy.PscmIdentity(old, "RL34-14D007-ECD")).reason, strategy.OLDER_SOFTWARE)
 
   def test_each_car_start_reads_again(self):
     self.start(UNKNOWN)
