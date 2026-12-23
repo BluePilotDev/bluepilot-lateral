@@ -413,7 +413,7 @@ SUPERSEDED: dict[str, dict[str, str]] = {s: {p: r for t, p, r in M.SUPERSEDED if
 
 
 # is this an old, replaced level (module_tables.SUPERSEDED, or the car start's database's)? returns the message, or ""
-def _superseded_reason(identity: PscmIdentity, superseded) -> str:
+def _superseded_reason(identity: PscmIdentity, superseded=M.SUPERSEDED) -> str:
   reasons = {prefix: reason for strategy, prefix, reason in superseded if strategy == identity.strategy}  # for this software
   # pick the one matching the calibration prefix, else the general one
   return next((reason for prefix, reason in reasons.items() if prefix and identity.calibration.startswith(prefix)), reasons.get("", ""))
