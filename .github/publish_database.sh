@@ -3,7 +3,7 @@
 # usage: publish_database.sh <checkout of main, full history> <checkout of the database branch> [<skipped list file>]
 #
 # The database branch's `published-from` holds the main commit the last publish went up to. Every main commit after
-# it that touched the table or the export is exported, oldest first, each with its own code, commit and date, so no
+# it (main's own, first parent) that touched the table or the export is exported, oldest first, each with its own code, commit and date, so no
 # database that was on main is left out (a run dropped while another waited, or one that failed) and history.json
 # lists them in the order main had them. With no `published-from` yet (the first publish): main's tip only.
 # A commit whose export fails (a table its own tests refuse) is skipped and the rest still exported, but loudly: builds
@@ -18,7 +18,8 @@ skipped=()
 marker="$pub/published-from"
 tip=$(git -C "$lib" rev-parse HEAD)
 if [ -f "$marker" ]; then
-  commits=$(git -C "$lib" rev-list --reverse "$(cat "$marker")..$tip" -- core/module_tables.py core/database.py)
+  # first parent: only commits that were main's tip, never a merged branch's own commits
+  commits=$(git -C "$lib" rev-list --first-parent --reverse "$(cat "$marker")..$tip" -- core/module_tables.py core/database.py)
 else
   commits=$tip
 fi
