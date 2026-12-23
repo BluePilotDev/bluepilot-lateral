@@ -485,9 +485,13 @@ class TestStrategyTable(unittest.TestCase):
         self.assertEqual(strategy.part_number(s.encode()), "")
 
   def test_rows_are_consistent(self):
+    from ..core.database import row_problem
     seen = set()
-    for row in strategy.STRATEGY_TABLE:
+    for row, r in zip(strategy.STRATEGY_TABLE, M.ROWS, strict=True):
       with self.subTest(row=row.vehicle):
+        # the ranges a downloaded row is held to as well: ramp type, a limit's points, path angle on a full row with
+        # its preview time numbers in range, the fallback's ramp type on a row kept on the fallback (and the panda's)
+        self.assertEqual(row_problem(r), "")
         self.assertTrue(row.modules)
         for s, d in row.modules:
           self.assertNotIn((s, d), seen)
@@ -496,19 +500,14 @@ class TestStrategyTable(unittest.TestCase):
           if d != strategy.ANY_DATA_FILE:
             self.assertEqual(strategy.part_number(d.encode()), d)
           self.assertNotIn(s, strategy.SUPERSEDED)
-        self.assertTrue(row.ramp_type in range(4))
         self.assertTrue(row.precision in (0, 1))
         self.assertTrue(row.note)
-        if row.lat_accel_limit is not None:
-          self.assertEqual(len(row.lat_accel_limit.lat_accel), len(row.lat_accel_limit.speeds_kph))
         if row.preview is not None:
-          # a preview only on a row that was confirmed against the module itself
-          self.assertEqual(row.level, SupportLevel.full)
           self.assertGreater(row.curvature_rate, 0)
           self.assertGreater(row.path_angle_rate, 0)
           self.assertEqual((len(row.preview.d_low), len(row.preview.d_high)), (len(row.preview.speeds_kph),) * 2)
         if row.level == SupportLevel.fallback:
-          self.assertEqual((row.ramp_type, row.precision), (strategy.FALLBACK_RAMP_TYPE, strategy.FALLBACK_PRECISION))
+          self.assertEqual(row.precision, strategy.FALLBACK_PRECISION)
 
   def test_no_row_gain_is_above_the_pandas(self):
     """The panda bounds path angle with its module's own curve: no row's own gain may exceed it, at any speed, in

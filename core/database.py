@@ -11,6 +11,7 @@ of the `database` branch (it adds to the history.json there):
 import argparse
 import hashlib
 import json
+import math
 import types
 from dataclasses import asdict, dataclass, fields, is_dataclass, replace
 from pathlib import Path
@@ -41,9 +42,14 @@ def rows_json(rows) -> list:
   return [asdict(r) for r in rows]
 
 
+def json_hash(value) -> str:
+  """SHA-256 of a JSON value's canonical text: the same value gives the same hash on every machine."""
+  return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def database_hash(rows) -> str:
-  """SHA-256 of the rows' canonical JSON: the same rows give the same hash on every machine."""
-  return hashlib.sha256(json.dumps(rows_json(rows), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+  """The rows' hash (json_hash of every field of every row)."""
+  return json_hash(rows_json(rows))
 
 
 def file_name(bound_count: int = len(M.PANDA_BOUNDS)) -> str:
@@ -72,7 +78,9 @@ def _decode(tp, value):
     items = [args[0]] * len(value) if args[-1] is Ellipsis else args
     return tuple(_decode(t, v) for t, v in zip(items, value, strict=True))  # strict: a pair of two, never one or three
   if tp is float and type(value) in (int, float):
-    return float(value)
+    if not math.isfinite(number := float(value)):  # NaN, Infinity, and 1e999 (which parses to inf)
+      raise ValueError("a number too large")
+    return number
   if type(value) is not tp:
     raise ValueError(f"{tp.__name__} expected")
   return value
@@ -88,13 +96,10 @@ class _File:
   hash: str
   earlier: tuple[str, ...]
   rows: tuple[ModuleRow, ...]
+  rows_hash: str  # json_hash of the file's own rows, as written
 
 
 NOT_NEWER = "the downloaded database is not newer than the built-in one"
-
-
-def _refuse_constant(name):
-  raise ValueError(f"{name} is not a number")
 
 
 # the numbers of a row's preview the panda's gain curve holds too (core/limits.py GainCurve.from_module): a row on a
@@ -115,13 +120,20 @@ def row_problem(r: ModuleRow) -> str:
     return f"{r.vehicle}: bound {r.panda_bound} is not in this build"
   if (r.panda_curve, r.panda_limit) != (M.PANDA_BOUNDS[r.panda_bound - 1] if r.panda_bound else (0, 0)):
     return f"{r.vehicle}: gain curve {r.panda_curve} and limit table {r.panda_limit} are not bound {r.panda_bound}'s"
+  if SupportLevel[r.level] == SupportLevel.fallback and r.ramp_type != 0:  # strategy.FALLBACK_RAMP_TYPE
+    return f"{r.vehicle}: a row kept on the fallback sends the fallback's ramp type"
+  if r.limit is not None and (len(r.limit.lat_accel) != len(r.limit.speeds_kph) or not _rising(r.limit.speeds_kph)):
+    return f"{r.vehicle}: its limit needs one value at each of its speeds, in order"
   if r.path_angle != bool(r.panda_curve) or (r.path_angle and (r.preview is None or r.t_start is None or not r.path_angle_run)):
     return f"{r.vehicle}: path angle needs a gain curve, a preview, its T at start and what was run, and only it has a curve"
   if r.path_angle:
     assert r.preview is not None and r.t_start is not None  # narrows the type for ty
-    curve = M.PANDA_CURVES[r.panda_curve - 1]
-    if any(getattr(curve, k) != getattr(r.preview, k) for k in PANDA_HELD) or r.t_start < M.PANDA_CURVES_T_START[r.panda_curve - 1]:
+    p, curve = r.preview, M.PANDA_CURVES[r.panda_curve - 1]
+    if any(getattr(curve, k) != getattr(p, k) for k in PANDA_HELD) or r.t_start < M.PANDA_CURVES_T_START[r.panda_curve - 1]:
       return f"{r.vehicle}: its preview is not gain curve {r.panda_curve}'s"
+    # the numbers the controller models the module's T with that the curve doesn't hold
+    if r.level != "full" or not (0 <= r.t_start <= p.t_max and p.t_per_curvature >= 0 and p.t_precision >= 0 and p.t_rise > 0):
+      return f"{r.vehicle}: path angle needs a full row, and its preview time numbers in range"
   if r.panda_limit:
     table = M.PANDA_LIMITS[r.panda_limit - 1]  # None: comma's cap, for a module with no limit of its own
     if (table is None) != (r.limit is None) or (table and r.limit and (table.speeds_kph, table.lat_accel) != (r.limit.speeds_kph, r.limit.lat_accel)):
@@ -129,6 +141,10 @@ def row_problem(r: ModuleRow) -> str:
   elif SupportLevel[r.level] in (SupportLevel.full, SupportLevel.curvature):
     return f"{r.vehicle}: a row BluePilot steers names a limit table"
   return ""
+
+
+def _rising(xs) -> bool:
+  return all(a < b for a, b in zip(xs, xs[1:], strict=False))
 
 
 def _problem(f: _File) -> str:
@@ -146,10 +162,16 @@ def read_database(path) -> Database:
   if not path:
     return BUILT_IN_DATABASE
   try:
-    f = _decode(_File, json.loads(Path(path).read_text(), parse_constant=_refuse_constant))
-  except (OSError, ValueError, TypeError) as e:  # missing, unreadable, not JSON, or not the fields and types export writes
-    return replace(BUILT_IN_DATABASE, reason=f"the downloaded database can't be read: {e}")
-  if problem := _problem(f):
+    data = json.loads(Path(path).read_text())  # NaN and Infinity parse, and are refused as numbers (_decode)
+    f = _decode(_File, data)
+    if json_hash(data["rows"]) != f.rows_hash:
+      raise ValueError("its rows are not the ones it was written with")
+    problem = _problem(f)
+  # anything at all (missing, unreadable, not JSON, too deep, a number too large, not the fields and types export
+  # writes): car start goes on with the build's own
+  except Exception as e:
+    return replace(BUILT_IN_DATABASE, reason=f"the downloaded database can't be read: {e!r}")
+  if problem:
     return replace(BUILT_IN_DATABASE, reason=problem)
   return Database(f.rows, f.hash, DOWNLOADED, f.commit, f.date)
 
@@ -166,8 +188,9 @@ def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS) -> 
     return history
   earlier = [h for h in history if h != new]
   for count in range(FIRST_BOUND_COUNT, len(M.PANDA_BOUNDS) + 1):
+    kept = [r for r in rows if r.panda_bound <= count]
     text = json.dumps({"format": FORMAT, "bounds": count, "commit": commit, "date": date, "hash": new, "earlier": earlier,
-                       "rows": rows_json(r for r in rows if r.panda_bound <= count)}, indent=1, sort_keys=True) + "\n"
+                       "rows": rows_json(kept), "rows_hash": database_hash(kept)}, indent=1, sort_keys=True) + "\n"
     path = out / file_name(count)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)

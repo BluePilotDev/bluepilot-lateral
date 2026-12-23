@@ -109,7 +109,8 @@ ROW17 = dataclasses.replace(M.ROWS[0], vehicle="new", pairs=(("ZZ9Z-14D003-AA", 
 def file_data(rows=(*M.ROWS, ROW17), **header) -> dict:
   """A file as export writes it for this build, newer than the build, with these rows; header: fields changed."""
   data = {"format": database.FORMAT, "bounds": len(M.PANDA_BOUNDS), "commit": COMMIT, "date": DATE, "hash": "b" * 64,
-          "earlier": [EARLIER, database.BUILT_IN_DATABASE.hash], "rows": database.rows_json(rows)}
+          "earlier": [EARLIER, database.BUILT_IN_DATABASE.hash], "rows": database.rows_json(rows),
+          "rows_hash": database.database_hash(rows)}
   return data | header
 
 
@@ -118,7 +119,10 @@ class TestRead(unittest.TestCase):
   def setUp(self):
     self.path = Path(tempfile.mkdtemp()) / "16.json"
 
-  def read(self, data):
+  def read(self, data, rehash=True):
+    """rehash: give a file whose rows a test changed the hash of its changed rows, so only the change is tested."""
+    if rehash and isinstance(data, dict) and "rows_hash" in data and isinstance(data.get("rows"), list):
+      data = data | {"rows_hash": database.json_hash(data["rows"])}
     self.path.write_text(data if isinstance(data, str) else json.dumps(data))
     return database.read_database(self.path)
 
@@ -146,8 +150,25 @@ class TestRead(unittest.TestCase):
     for text in ("", "{", "[]", "null", '"rows"', b"\xff".decode("latin-1")):
       with self.subTest(text=text):
         self.assertRefused(text)
-    self.assertRefused(json.dumps(file_data()).replace("2.0", "NaN", 1))  # not a number
-    self.assertRefused(json.dumps(file_data()).replace("2.0", "Infinity", 1))
+    self.assertRefused("[" * 100000)  # nested deeper than the parser goes
+
+  def test_a_number_no_float_holds_is_refused(self):
+    """In a number no range check bounds (T per curvature), written into the file's text with its rows hash right."""
+    data = file_data(rows=(dataclasses.replace(ROW17, preview=dataclasses.replace(M.PREVIEW_F150_2021, t_per_curvature=12345.5)),))
+    text = json.dumps(data)
+    for token in ("NaN", "Infinity", "-Infinity", "1e999", "1" * 400):
+      with self.subTest(token=token):
+        changed = text.replace("12345.5", token)
+        self.assertRefused(changed.replace(data["rows_hash"], database.json_hash(json.loads(changed)["rows"])))
+    self.assertEqual(self.read(text).source, database.DOWNLOADED)
+
+  def test_a_file_whose_rows_are_not_the_ones_it_was_written_with_is_refused(self):
+    """rows_hash is of the file's own rows: a row list cut short or edited after the export is refused."""
+    data = file_data()
+    for rows in (data["rows"][:-1], [data["rows"][0] | {"vehicle": "edited"}, *data["rows"][1:]]):
+      db = self.read(data | {"rows": rows}, rehash=False)
+      self.assertEqual((db.source, bool(db.reason)), (database.BUILT_IN, True))
+      self.assertEqual(self.read(data | {"rows": rows}).source, database.DOWNLOADED)  # with its own hash: used
 
   def test_a_missing_or_unknown_field_is_refused(self):
     data = file_data()
@@ -165,7 +186,7 @@ class TestRead(unittest.TestCase):
   def test_a_field_of_the_wrong_type_is_refused(self):
     data = file_data()
     first = data["rows"][0]
-    for change in ({"panda_bound": True}, {"panda_bound": 1.0}, {"panda_bound": "1"}, {"path_angle": 1}, {"t_start": "2.0"},
+    for change in ({"panda_bound": True}, {"panda_bound": 1.0}, {"t_start": True}, {"panda_bound": "1"}, {"path_angle": 1}, {"t_start": "2.0"},
                    {"vehicle": None}, {"pairs": [["ML3V-14D003-BD"]]}, {"pairs": "ML3V"}, {"limit": [1.0]},
                    {"preview": {**first["preview"], "k2": 0.1}}, {"preview": {**first["preview"], "t_max": None}}):
       with self.subTest(change=change):
@@ -195,10 +216,6 @@ class TestRead(unittest.TestCase):
     explorer = dataclasses.replace(ROW17, path_angle=False, path_angle_run="", panda_curve=0, panda_limit=8, limit=M.LIMIT_EXPLORER_2025)
     self.assertEqual(self.read(file_data(rows=(dataclasses.replace(explorer, panda_bound=13),))).source, database.DOWNLOADED)
     self.assertRefused(file_data(rows=(dataclasses.replace(explorer, panda_bound=-3),)))
-
-
-if __name__ == "__main__":
-  unittest.main()
 
 
 class TestRowsAgreeWithThePanda(unittest.TestCase):
@@ -241,7 +258,8 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
     self.assertTrue(self.used(dataclasses.replace(ROW17, preview=dataclasses.replace(p, t_per_curvature=1000.0))))
     # and its T at power-up is never under its curve's
     self.assertFalse(self.used(dataclasses.replace(ROW17, t_start=M.PANDA_CURVES_T_START[0] - 0.1)))
-    self.assertTrue(self.used(dataclasses.replace(ROW17, t_start=M.PANDA_CURVES_T_START[0] + 0.1)))
+    self.assertTrue(self.used(dataclasses.replace(ROW17, t_start=M.PANDA_CURVES_T_START[0] + 0.1,
+                                                  preview=dataclasses.replace(p, t_max=M.PANDA_CURVES_T_START[0] + 0.2))))
 
   def test_a_rows_limit_is_its_panda_tables(self):
     lim = M.LIMIT_F150_2021  # ROW17's
@@ -260,6 +278,7 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
     for change in ({"level": "Full"}, {"level": ""}, {"ramp_type": 4}, {"ramp_type": -1}):
       with self.subTest(change=change):
         self.assertFalse(self.used(dataclasses.replace(ROW17, **change)))
+        self.assertTrue(database.row_problem(dataclasses.replace(ROW17, **change)))  # a reason, not an exception
     off = dataclasses.replace(ROW17, path_angle=False, path_angle_run="", panda_bound=0, panda_curve=0, panda_limit=0)
     for level in ("full", "curvature"):
       self.assertFalse(self.used(dataclasses.replace(off, level=level)))
@@ -308,3 +327,38 @@ class TestCarStart(unittest.TestCase):
     self.start(UNKNOWN)
     bits, lateral, match = self.start(UNKNOWN, path=False)
     self.assertEqual((bits, lateral.match.row, match.database), (CLASSIC, None, database.BUILT_IN_DATABASE))
+
+
+class TestRowRanges(unittest.TestCase):
+  """The numbers the controller steers by that the panda doesn't hold, in the ranges every built-in row is in
+  (tests/test_strategy.py test_rows_are_consistent reads the same check)."""
+  def setUp(self):
+    self.path = Path(tempfile.mkdtemp()) / "16.json"
+
+  used = TestRowsAgreeWithThePanda.used
+
+  def test_a_path_angle_rows_own_preview_numbers_are_in_range(self):
+    p = M.PREVIEW_F150_2021
+    for change in ({"t_max": 1.3}, {"t_per_curvature": -1.0}, {"t_precision": -0.1}, {"t_rise": 0.0}):
+      with self.subTest(change=change):
+        self.assertFalse(self.used(dataclasses.replace(ROW17, preview=dataclasses.replace(p, **change))))
+    self.assertFalse(self.used(dataclasses.replace(ROW17, t_start=p.t_max + 0.1)))  # T never starts above its most
+    self.assertFalse(self.used(dataclasses.replace(ROW17, level="curvature")))  # a preview only on a full row
+
+  def test_a_limit_has_a_value_at_each_of_its_speeds_in_order(self):
+    lim = M.LIMIT_F150_2021
+    off = dataclasses.replace(ROW17, level="fallback", path_angle=False, path_angle_run="", panda_bound=0, panda_curve=0, panda_limit=0)
+    self.assertTrue(self.used(off))
+    for limit in (dataclasses.replace(lim, lat_accel=lim.lat_accel[:-1]), dataclasses.replace(lim, speeds_kph=(15.0, 0.0, *lim.speeds_kph[2:]))):
+      with self.subTest(limit=limit):
+        self.assertFalse(self.used(dataclasses.replace(off, limit=limit)))
+
+  def test_a_fallback_row_sends_the_fallbacks_ramp_type(self):
+    off = dataclasses.replace(ROW17, level="fallback", path_angle=False, path_angle_run="", panda_bound=0, panda_curve=0, panda_limit=0)
+    self.assertTrue(self.used(dataclasses.replace(off, ramp_type=strategy.FALLBACK_RAMP_TYPE)))
+    self.assertFalse(self.used(dataclasses.replace(off, ramp_type=3)))
+    self.assertTrue(self.used(dataclasses.replace(off, level="not_supported", ramp_type=3)))
+
+
+if __name__ == "__main__":
+  unittest.main()
