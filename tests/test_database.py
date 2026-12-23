@@ -94,6 +94,16 @@ class TestExport(unittest.TestCase):
     with mock.patch.object(database, "BUILT_IN_DATABASE", dataclasses.replace(database.BUILT_IN_DATABASE, hash="1" * 64)):
       self.assertEqual(database.read_database(self.out / "v1/16.json").source, database.DOWNLOADED)
 
+  def test_a_0x417_entry_with_no_row_stays_in_every_file(self):
+    """An entry for a module with no row at all is not left out with a filtered row: a build that has it keeps it."""
+    status = (*M.LIMIT_STATUS_ON_0X417, "ZZ9X-14D003-AA")
+    row17 = dataclasses.replace(M.ROWS[0], vehicle="on bound 17", pairs=(("ZZ9Z-14D003-AA", "ZZ9Z-14D007-AA"),), panda_bound=17)
+    with mock.patch.object(M, "LIMIT_STATUS_ON_0X417", status):  # this build's list has it too
+      export(self.out, ("1" * 64,), (*M.ROWS, row17), (*M.PANDA_BOUNDS, (1, 1)), status)
+      with mock.patch.object(database, "BUILT_IN_DATABASE", dataclasses.replace(database.BUILT_IN_DATABASE, hash="1" * 64)):
+        db = database.read_database(self.out / "v1/16.json")
+    self.assertEqual((db.source, db.limit_status_on_0x417), (database.DOWNLOADED, status))
+
   def test_an_unchanged_database_publishes_nothing(self):
     history = export(self.out, ("1" * 64,))
     files = {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()}
