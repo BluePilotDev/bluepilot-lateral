@@ -274,6 +274,14 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
     self.assertTrue(self.used(new))
     self.assertFalse(self.used(dataclasses.replace(new, limit=M.LIMIT_F150_2021)))
 
+  def test_every_row_names_a_pair_and_no_pair_is_in_two_rows(self):
+    """As the built-in rows are (tests/test_strategy.py test_rows_are_consistent): a row with no pair never matches, and a
+    pair in two rows matches the first only."""
+    self.assertFalse(self.used(dataclasses.replace(ROW17, pairs=())))
+    self.assertFalse(self.used(dataclasses.replace(ROW17, pairs=(*ROW17.pairs, M.ROWS[0].pairs[0]))))
+    self.assertTrue(database.rows_problem((ROW17, dataclasses.replace(ROW17, vehicle="again"))))
+    self.assertEqual(database.rows_problem(M.ROWS), "")
+
   def test_a_row_must_be_a_support_level_and_steered_rows_name_a_limit_table(self):
     for change in ({"level": "Full"}, {"level": ""}, {"ramp_type": 4}, {"ramp_type": -1}):
       with self.subTest(change=change):
@@ -322,6 +330,20 @@ class TestCarStart(unittest.TestCase):
         self.assertEqual(bool(match.database.reason), case != {"path": False})
         bits, lateral, match = self.start(F150_2021, **case)
         self.assertEqual((bits, lateral.match.row.vehicle, lateral.bound), (firmware_bits(1), "F-150 2021-23", 1))
+
+  def test_a_table_that_can_not_be_built_is_the_built_in_database(self):
+    """Car start never fails on a file: if building the table from rows the check passed raises, the build's own."""
+    real = strategy._row
+
+    def row(r):
+      if r.vehicle == "new":
+        raise ZeroDivisionError("a row that can't be built")
+      return real(r)
+    with mock.patch.object(strategy, "_row", row):
+      bits, lateral, match = self.start(UNKNOWN)
+    self.assertEqual((bits, lateral.match.row, match.database.source), (CLASSIC, None, database.BUILT_IN))
+    self.assertTrue("can't be built" in match.database.reason)
+    self.assertEqual(self.start(F150_2021)[0], firmware_bits(1))
 
   def test_each_car_start_reads_again(self):
     self.start(UNKNOWN)

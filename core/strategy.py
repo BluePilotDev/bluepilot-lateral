@@ -372,8 +372,12 @@ def use_database(path) -> Database:
   startup bits and the car controller, built in the same process, steer by the same row. No path: the build's own,
   exactly as without this call. Returns the database, whose reason says why a file given was not used."""
   global _database, _downloaded_table
-  _database = read_database(path)
-  _downloaded_table = None if _database.source == BUILT_IN else tuple(_row(r) for r in _database.rows)
+  _database, _downloaded_table = read_database(path), None
+  if _database.source != BUILT_IN:
+    try:
+      _downloaded_table = tuple(_row(r) for r in _database.rows)
+    except Exception as e:  # car start goes on with the build's own
+      _database = replace(BUILT_IN_DATABASE, reason=f"the downloaded database's table can't be built: {e!r}")
   return _database
 
 

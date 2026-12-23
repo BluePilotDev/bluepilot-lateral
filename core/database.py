@@ -112,6 +112,8 @@ def row_problem(r: ModuleRow) -> str:
   (tests/test_database.py), and a downloaded row must too: the startup bits send its bound, the panda bounds the car by
   that bound's compiled curve and limit table, and the controller steers by the row, so the row's curve, limit table,
   preview and limit are the bound's. A row names nothing the panda doesn't hold already."""
+  if not r.pairs:  # a row with no pair never matches
+    return f"{r.vehicle}: no pairs"
   if r.level not in SupportLevel.__members__:
     return f"{r.vehicle}: level {r.level!r} is not a support level"
   if not 0 <= r.ramp_type <= 3:  # two bits on the wire
@@ -142,6 +144,15 @@ def row_problem(r: ModuleRow) -> str:
   return ""
 
 
+def rows_problem(rows) -> str:
+  """Why these rows can't be a database ('' when they can): a row's own problem (row_problem), or a pair in two rows,
+  which would match the first only. The built-in rows pass (tests/test_strategy.py test_rows_are_consistent)."""
+  if problem := next((p for r in rows if (p := row_problem(r))), ""):
+    return problem
+  pairs = [pair for r in rows for pair in r.pairs]
+  return next((f"{pair} is in two rows" for i, pair in enumerate(pairs) if pair in pairs[:i]), "")
+
+
 def _rising(xs) -> bool:
   return all(a < b for a, b in zip(xs, xs[1:], strict=False))
 
@@ -152,7 +163,7 @@ def _problem(f: _File) -> str:
     return f"the downloaded database is for format {f.format} with {f.bounds} bounds, not {FORMAT} with {len(M.PANDA_BOUNDS)}"
   if BUILT_IN_DATABASE.hash not in f.earlier:
     return NOT_NEWER
-  return next((p for r in f.rows if (p := row_problem(r))), "")
+  return rows_problem(f.rows)
 
 
 def read_database(path) -> Database:
@@ -179,8 +190,8 @@ def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS) -> 
   """Write one file per bound count from FIRST_BOUND_COUNT to this build's, each with the rows that name a bound it
   has, a SHA-256 beside each, and the history with this database added. Returns that history. A database that is
   already the last one published writes nothing; one with a row the panda's tables disagree with, nothing either."""
-  if problems := [p for r in rows if (p := row_problem(r))]:
-    raise ValueError("; ".join(problems))
+  if problem := rows_problem(rows):
+    raise ValueError(problem)
   out = Path(out_dir)
   new = database_hash(rows)
   if history and history[-1] == new:
