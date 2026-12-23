@@ -18,7 +18,7 @@ from ..hosts.sunnypilot.lateral import BluePilotLateral
 from ..hosts.sunnypilot.safety_param import DATABASE_PARAM, init_ford_lateral_sp
 from .harness import CLASSIC, DBC, F150_2021, FIRMWARE, UNKNOWN, car_params, firmware_bits
 
-COMMIT, DATE = "0123456789abcdef0123456789abcdef01234567", "2026-12-22T12:00:00Z"
+COMMIT, DATE = "0123456789abcdef0123456789abcdef01234567", "2026-12-22T12:00:00+00:00"  # as git log --format=%cI writes
 EARLIER = "a" * 64  # a database published before this build's
 
 
@@ -237,8 +237,12 @@ class TestRead(unittest.TestCase):
         self.assertRefused(file_data(**change))
     with self.subTest(change="rows_hash"):
       self.assertRefused(file_data() | {"rows_hash": "z" * 64}, rehash=False)
-    for date in ("2026-12-22T12:00:00+00:00", "2026-12-22T07:00:00-05:00", "2026-12-22"):
+    for date in ("2026-12-22T12:00:00+00:00", "2026-12-22T07:00:00-05:00"):  # git log --format=%cI
       self.assertEqual(self.read(file_data(date=date)).date, date)
+    for date in ("20261222", "2026-W52-2", "2026-12-22T10", "0001-01-01", "2026-12-22", "2026-12-22T12:00:00Z",
+                 "2026-12-22 12:00:00+00:00", "2026-13-22T12:00:00+00:00", "2026-12-22T12:00:00+00:00\n"):
+      with self.subTest(date=date):
+        self.assertRefused(file_data(date=date))
 
   def test_a_file_for_another_format_or_bound_count_is_refused(self):
     for change in ({"format": database.FORMAT + 1}, {"format": 0}, {"bounds": len(M.PANDA_BOUNDS) + 1},

@@ -195,13 +195,16 @@ def _rising(xs) -> bool:
 
 
 _HEX40, _HEX64 = re.compile(r"[0-9a-f]{40}"), re.compile(r"[0-9a-f]{64}")
+_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}")  # git log --format=%cI
 
 
 def _problem(f: _File) -> str:
   """Why the build can't use this file ('' when it can)."""
   if not (_HEX40.fullmatch(f.commit) and all(_HEX64.fullmatch(h) for h in (f.hash, f.rows_hash, *f.earlier))):
     return "the downloaded database's commit or hashes are not hex"
-  datetime.fromisoformat(f.date)  # raises on anything else
+  if not _DATE.fullmatch(f.date):
+    return "the downloaded database's date is not a commit date"
+  datetime.fromisoformat(f.date)  # raises on a day or time that doesn't exist
   if not f.rows:
     return "the downloaded database has no rows"
   if (f.format, f.bounds) != (FORMAT, len(M.PANDA_BOUNDS)):
