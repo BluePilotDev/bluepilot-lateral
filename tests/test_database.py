@@ -127,8 +127,8 @@ class TestRead(unittest.TestCase):
     self.path.write_text(data if isinstance(data, str) else json.dumps(data))
     return database.read_database(self.path)
 
-  def assertRefused(self, data, reason=None):
-    db = self.read(data)
+  def assertRefused(self, data, reason=None, rehash=True):
+    db = self.read(data, rehash)
     self.assertEqual((db.rows, db.hash, db.source, db.commit, db.date),
                      (M.ROWS, database.BUILT_IN_DATABASE.hash, database.BUILT_IN, "", ""))
     self.assertTrue(db.reason)
@@ -204,6 +204,21 @@ class TestRead(unittest.TestCase):
     for change in ({"format": "1"}, {"bounds": 16.0}, {"earlier": database.BUILT_IN_DATABASE.hash}, {"commit": 1}, {"rows": {}}):
       with self.subTest(change=change):
         self.assertRefused(data | change)
+
+  def test_a_file_with_no_rows_is_refused(self):
+    self.assertRefused(file_data(rows=()))
+
+  def test_the_commit_date_and_hashes_are_what_export_writes(self):
+    """A host shows and logs them: a 40-digit hex commit, an ISO date, 64-digit hex hashes."""
+    for change in ({"commit": "c"}, {"commit": COMMIT[:-1]}, {"commit": COMMIT.upper()}, {"commit": "g" + COMMIT[1:]},
+                   {"commit": COMMIT + "\n"}, {"date": "not a date"}, {"date": ""}, {"hash": ""}, {"hash": "B" * 64},
+                   {"earlier": [EARLIER, database.BUILT_IN_DATABASE.hash, "x"]}):
+      with self.subTest(change=change):
+        self.assertRefused(file_data(**change))
+    with self.subTest(change="rows_hash"):
+      self.assertRefused(file_data() | {"rows_hash": "z" * 64}, rehash=False)
+    for date in ("2026-12-22T12:00:00+00:00", "2026-12-22T07:00:00-05:00", "2026-12-22"):
+      self.assertEqual(self.read(file_data(date=date)).date, date)
 
   def test_a_file_for_another_format_or_bound_count_is_refused(self):
     for change in ({"format": database.FORMAT + 1}, {"format": 0}, {"bounds": len(M.PANDA_BOUNDS) + 1},

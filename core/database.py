@@ -13,8 +13,10 @@ import hashlib
 import json
 import math
 import os
+import re
 import types
 from dataclasses import asdict, dataclass, fields, is_dataclass, replace
+from datetime import datetime
 from pathlib import Path
 from typing import get_args, get_origin
 
@@ -165,8 +167,16 @@ def _rising(xs) -> bool:
   return all(a < b for a, b in zip(xs, xs[1:], strict=False))
 
 
+_HEX40, _HEX64 = re.compile(r"[0-9a-f]{40}"), re.compile(r"[0-9a-f]{64}")
+
+
 def _problem(f: _File) -> str:
   """Why the build can't use this file ('' when it can)."""
+  if not (_HEX40.fullmatch(f.commit) and all(_HEX64.fullmatch(h) for h in (f.hash, f.rows_hash, *f.earlier))):
+    return "the downloaded database's commit or hashes are not hex"
+  datetime.fromisoformat(f.date)  # raises on anything else
+  if not f.rows:
+    return "the downloaded database has no rows"
   if (f.format, f.bounds) != (FORMAT, len(M.PANDA_BOUNDS)):
     return f"the downloaded database is for format {f.format} with {f.bounds} bounds, not {FORMAT} with {len(M.PANDA_BOUNDS)}"
   if BUILT_IN_DATABASE.hash not in f.earlier:
