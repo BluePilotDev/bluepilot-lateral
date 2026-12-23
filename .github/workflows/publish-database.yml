@@ -23,6 +23,9 @@ concurrency:  # one publish at a time, in order: each adds to the history the la
 
 jobs:
   publish:
+    # main's reviewed table only: a manual run from another branch publishes nothing
+    if: github.ref == 'refs/heads/main'
+    environment: database-publish
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
