@@ -361,9 +361,11 @@ _downloaded_table: tuple[StrategyRow, ...] | None = None  # its table when downl
 # at car init, before any lookup: which database every lookup of this car start reads
 def use_database(path) -> Database:
   """At car init, before the first lookup (HOSTS.md, "At car start"): the downloaded database at path when it is usable
-  (core/database.py read_database), else the build's own. Every match_car until the next car init reads it, so the
-  startup bits and the car controller, built in the same process, steer by the same row. No path: the build's own,
-  exactly as without this call. Returns the database, whose reason says why a file given was not used."""
+  (core/database.py read_database), else the build's own. Every match_car and status_on_0x417 until the next car init
+  reads it, so the startup bits, the car controller and the car state, built in the same process, read the same rows
+  and side tables; another process that never calls this reads the build's own. No path: the build's own, exactly as
+  without this call. Returns the database, whose reason says why a file given was not used (a table that can't be
+  built from a file included)."""
   global _database, _downloaded_table
   _database, _downloaded_table = read_database(path), None
   if _database.source != BUILT_IN:

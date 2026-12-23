@@ -215,7 +215,8 @@ class TestRead(unittest.TestCase):
   def test_a_field_of_the_wrong_type_is_refused(self):
     data = file_data()
     first = data["rows"][0]
-    for change in ({"panda_bound": True}, {"panda_bound": 1.0}, {"preview": {**first["preview"], "t_per_curvature": True}}, {"panda_bound": "1"}, {"path_angle": 1}, {"t_start": "2.0"},
+    for change in ({"panda_bound": True}, {"panda_bound": 1.0}, {"preview": {**first["preview"], "t_per_curvature": True}},
+                   {"panda_bound": "1"}, {"path_angle": 1}, {"t_start": "2.0"}, {"pairs": [["ZZ9Y-14D003-AA", "ZZ9Y-14D007-AA", "x"]]},
                    {"vehicle": None}, {"pairs": [["ML3V-14D003-BD"]]}, {"pairs": "ML3V"}, {"limit": [1.0]},
                    {"preview": {**first["preview"], "k2": 0.1}}, {"preview": {**first["preview"], "t_max": None}}):
       with self.subTest(change=change):
@@ -447,7 +448,7 @@ class TestRowRanges(unittest.TestCase):
   used = TestRowsAgreeWithThePanda.used
 
   def test_path_angle_only_on_a_full_row(self):
-    self.assertFalse(self.used(dataclasses.replace(ROW17, level="curvature")))  # a preview only on a full row
+    self.assertFalse(self.used(dataclasses.replace(ROW17, level="curvature")))  # path angle only on a full row
 
   def test_a_limit_has_a_value_at_each_of_its_speeds_in_order(self):
     lim = M.LIMIT_F150_2021

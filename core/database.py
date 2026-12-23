@@ -1,8 +1,8 @@
-"""BluePilot's database as a file (HOSTS.md, "The downloaded database"): CI exports core/module_tables.py's rows to
-JSON on this repo's `database` branch, one file per bound count, and a host may hand the library a downloaded one at
-car start. The library uses it in place of its own rows only when the file is whole, for this build's format and
-bound count, names only bounds this build has, agrees with the panda's tables as the build's own rows must, and is
-newer than the build (the build's own database is among the ones published before it). Otherwise the build's own.
+"""BluePilot's database as a file (HOSTS.md, "The downloaded database"): CI exports core/module_tables.py's rows and
+side tables to JSON on this repo's `database` branch, one file per bound count, and a host may hand the library a
+downloaded one at car start. The library uses it in place of its own only when the file is whole, for this build's
+format and bound count, passes the checks the build's own rows pass (rows_problem), and is newer than the build (the
+build's own database is among the ones published before it). Otherwise the build's own.
 
 The standard library, module_tables and host_types only, so CI runs the export from this repo alone, into a checkout
 of the `database` branch (it adds to the history.json there):
@@ -130,10 +130,14 @@ PANDA_HELD = ("curvature_rate", "path_angle_rate", "t_min", "speeds_kph", "d_low
 
 
 def row_problem(r: ModuleRow) -> str:
-  """Why a row disagrees with what this build's panda holds ('' when it agrees). Every built-in row agrees
-  (tests/test_database.py), and a downloaded row must too: the startup bits send its bound, the panda bounds the car by
-  that bound's compiled curve and limit table, and the controller steers by the row, so the row's curve, limit table,
-  preview and limit are the bound's. A row names nothing the panda doesn't hold already."""
+  """Why a row can't be in a database ('' when it can). Every built-in row passes (tests/test_strategy.py
+  test_rows_are_consistent), and a downloaded row must too:
+    - its pairs are part numbers ('*' only with a loan);
+    - it agrees with what this build's panda holds: the startup bits send its bound, the panda bounds the car by that
+      bound's compiled curve and limit table, and the controller steers by the row, so the row's curve, limit table,
+      preview and limit are the bound's, and it names nothing the panda doesn't hold already;
+    - the controller-only ranges the built-in rows' tests hold: ramp type, the fallback's on a fallback row, a limit's
+      points, path angle only on a full row. The preview's own time numbers the panda doesn't hold are not checked."""
   if not r.pairs:  # a row with no pair never matches
     return f"{r.vehicle}: no pairs"
   for strategy, data_file in r.pairs:
@@ -158,7 +162,7 @@ def row_problem(r: ModuleRow) -> str:
     p, curve = r.preview, M.PANDA_CURVES[r.panda_curve - 1]
     if any(getattr(curve, k) != getattr(p, k) for k in PANDA_HELD) or r.t_start < M.PANDA_CURVES_T_START[r.panda_curve - 1]:
       return f"{r.vehicle}: its preview is not gain curve {r.panda_curve}'s"
-    if r.level != "full":  # a preview only on a row confirmed against the module (test_rows_are_consistent)
+    if r.level != "full":  # path angle only on a full row (test_rows_are_consistent: a row whose table has a preview)
       return f"{r.vehicle}: path angle needs a full row"
   if r.panda_limit:
     table = M.PANDA_LIMITS[r.panda_limit - 1]  # None: comma's cap, for a module with no limit of its own
@@ -256,8 +260,8 @@ def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS) -> 
 
 
 def main(argv=None) -> None:
-  """CI's export (.github/workflows/publish-database.yml), into a checkout of the `database` branch: adds to the
-  history.json found there."""
+  """CI's export (.github/publish_database.sh, once per main commit), into a checkout of the `database` branch: adds to
+  the history.json found there."""
   parser = argparse.ArgumentParser(description="Export BluePilot's database to one JSON file per bound count.")
   parser.add_argument("out", help="the folder to write into: a checkout of the database branch")
   parser.add_argument("--commit", required=True, help="the library commit the rows come from")
