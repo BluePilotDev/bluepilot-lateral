@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import types
 from dataclasses import asdict, dataclass, fields, is_dataclass, replace
 from pathlib import Path
@@ -58,6 +59,9 @@ def file_name(bound_count: int = len(M.PANDA_BOUNDS)) -> str:
 
 
 HISTORY = "history.json"  # every database hash published, oldest first
+# the largest file read: today's is about 60 KB, so 4 MB holds some sixty times today's table and still reads in a
+# moment at car start; a larger file is refused before it is read
+MAX_FILE_BYTES = 4 * 1024 * 1024
 
 BUILT_IN_DATABASE = Database(M.ROWS, database_hash(M.ROWS))  # this build's own, hashed when the library loads
 
@@ -149,8 +153,12 @@ def rows_problem(rows) -> str:
   which would match the first only. The built-in rows pass (tests/test_strategy.py test_rows_are_consistent)."""
   if problem := next((p for r in rows if (p := row_problem(r))), ""):
     return problem
-  pairs = [pair for r in rows for pair in r.pairs]
-  return next((f"{pair} is in two rows" for i, pair in enumerate(pairs) if pair in pairs[:i]), "")
+  seen = set()
+  for pair in (pair for r in rows for pair in r.pairs):
+    if pair in seen:
+      return f"{pair} is in two rows"
+    seen.add(pair)
+  return ""
 
 
 def _rising(xs) -> bool:
@@ -172,6 +180,8 @@ def read_database(path) -> Database:
   if not path:
     return BUILT_IN_DATABASE
   try:
+    if (size := os.stat(path).st_size) > MAX_FILE_BYTES:
+      raise ValueError(f"{size} bytes, over {MAX_FILE_BYTES}")
     data = json.loads(Path(path).read_text())  # NaN and Infinity parse, and are refused as numbers (_decode)
     f = _decode(_File, data)
     if json_hash(data["rows"]) != f.rows_hash:

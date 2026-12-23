@@ -4,6 +4,7 @@ import dataclasses
 import hashlib
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -146,6 +147,15 @@ class TestRead(unittest.TestCase):
     self.assertEqual((db.rows, db.source), (M.ROWS, database.BUILT_IN))
     self.assertTrue(db.reason)
 
+  def test_a_file_over_the_size_cap_is_refused_before_it_is_read(self):
+    data = json.dumps(file_data())
+    self.assertLess(len(data), database.MAX_FILE_BYTES // 10)  # today's file, with room to grow
+    with mock.patch.object(database, "MAX_FILE_BYTES", len(data) - 1), mock.patch.object(Path, "read_text") as read_text:
+      self.assertTrue("bytes" in self.assertRefused(data))
+    read_text.assert_not_called()
+    with mock.patch.object(database, "MAX_FILE_BYTES", len(data)):
+      self.assertEqual(self.read(data).source, database.DOWNLOADED)
+
   def test_a_file_that_does_not_parse_is_refused(self):
     for text in ("", "{", "[]", "null", '"rows"', b"\xff".decode("latin-1")):
       with self.subTest(text=text):
@@ -281,6 +291,14 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
     self.assertFalse(self.used(dataclasses.replace(ROW17, pairs=(*ROW17.pairs, M.ROWS[0].pairs[0]))))
     self.assertTrue(database.rows_problem((ROW17, dataclasses.replace(ROW17, vehicle="again"))))
     self.assertEqual(database.rows_problem(M.ROWS), "")
+
+  def test_the_pair_check_is_linear(self):
+    """Many rows checked at once: a pair looked up in a set, not in every pair before it."""
+    rows = tuple(dataclasses.replace(ROW17, pairs=(("ZZ9Z-14D003-AA", f"ZZ9Z-14D007-{i}"),)) for i in range(40000))
+    start = time.monotonic()
+    self.assertEqual(database.rows_problem(rows), "")
+    self.assertLess(time.monotonic() - start, 1.0)  # about 0.1 s; a scan of every pair before each took 7 s
+    self.assertTrue(database.rows_problem((*rows, rows[123])))
 
   def test_a_row_must_be_a_support_level_and_steered_rows_name_a_limit_table(self):
     for change in ({"level": "Full"}, {"level": ""}, {"ramp_type": 4}, {"ramp_type": -1}):
