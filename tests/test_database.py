@@ -22,9 +22,9 @@ COMMIT, DATE = "0123456789abcdef0123456789abcdef01234567", "2026-12-22T12:00:00+
 EARLIER = "a" * 64  # a database published before this build's
 
 
-def export(out: Path, history=(EARLIER,), rows=M.ROWS, bounds=M.PANDA_BOUNDS):
+def export(out: Path, history=(EARLIER,), rows=M.ROWS, bounds=M.PANDA_BOUNDS, limit_status_on_0x417=M.LIMIT_STATUS_ON_0X417):
   with mock.patch.object(M, "PANDA_BOUNDS", bounds):  # a later table, with more bounds
-    return database.export(out, COMMIT, DATE, list(history), rows)
+    return database.export(out, COMMIT, DATE, list(history), rows, limit_status_on_0x417)
 
 
 class TestExport(unittest.TestCase):
@@ -74,6 +74,25 @@ class TestExport(unittest.TestCase):
     a, b = database.database_hash(M.ROWS), "2" * 64
     self.assertEqual(export(self.out, (a, b)), [a, b, a])
     self.assertEqual(json.loads((self.out / database.file_name()).read_text())["earlier"], [b])
+
+  def test_a_later_main_with_a_new_module_on_0x417_loads_on_this_build(self):
+    """The usual change: a module new to the table, with its row on a bound this build has and its strategy on the
+    0x417 list. This build takes the file, the module's 0x417 entry with it."""
+    new = dataclasses.replace(M.ROWS[0], vehicle="new", pairs=(("ZZ9Z-14D003-AA", "ZZ9Z-14D007-AA"),))
+    export(self.out, ("1" * 64,), (*M.ROWS, new), limit_status_on_0x417=(*M.LIMIT_STATUS_ON_0X417, "ZZ9Z-14D003-AA"))
+    with mock.patch.object(database, "BUILT_IN_DATABASE", dataclasses.replace(database.BUILT_IN_DATABASE, hash="1" * 64)):
+      db = database.read_database(self.out / "v1/16.json")
+    self.assertEqual((db.source, db.limit_status_on_0x417), (database.DOWNLOADED, (*M.LIMIT_STATUS_ON_0X417, "ZZ9Z-14D003-AA")))
+
+  def test_an_older_builds_file_leaves_out_the_0x417_entries_of_modules_it_leaves_out(self):
+    """A module on a bound the older build lacks is out of its file, and so is its 0x417 entry, which that build would
+    refuse without the row; the 16-bound build takes the file."""
+    row17 = dataclasses.replace(M.ROWS[0], vehicle="on bound 17", pairs=(("ZZ9Z-14D003-AA", "ZZ9Z-14D007-AA"),), panda_bound=17)
+    export(self.out, ("1" * 64,), (*M.ROWS, row17), (*M.PANDA_BOUNDS, (1, 1)), (*M.LIMIT_STATUS_ON_0X417, "ZZ9Z-14D003-AA"))
+    self.assertEqual(json.loads((self.out / "v1/16.json").read_text())["limit_status_on_0x417"], list(M.LIMIT_STATUS_ON_0X417))
+    self.assertEqual(json.loads((self.out / "v1/17.json").read_text())["limit_status_on_0x417"], [*M.LIMIT_STATUS_ON_0X417, "ZZ9Z-14D003-AA"])
+    with mock.patch.object(database, "BUILT_IN_DATABASE", dataclasses.replace(database.BUILT_IN_DATABASE, hash="1" * 64)):
+      self.assertEqual(database.read_database(self.out / "v1/16.json").source, database.DOWNLOADED)
 
   def test_an_unchanged_database_publishes_nothing(self):
     history = export(self.out, ("1" * 64,))
@@ -352,6 +371,21 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
         self.path.write_text(json.dumps(file_data(rows=(ROW17,), **header)))
         self.assertEqual(database.read_database(self.path).source, database.BUILT_IN)
     self.assertFalse(self.used(dataclasses.replace(ROW17, pairs=((old, "ZZ9Z-14D007-AA"),))))
+
+  def test_the_0x417_list_only_grows_and_only_for_a_module_the_file_brings(self):
+    """The list sets a panda bit on every CAN Ford, Database Tuning on or off: a file keeps every entry this build has,
+    and adds one only for a module new to this build that the file has a row for."""
+    def used(status, rows=(*M.ROWS, ROW17)):
+      self.path.write_text(json.dumps(file_data(rows=rows, limit_status_on_0x417=list(status))))
+      return database.read_database(self.path).source == database.DOWNLOADED
+    own = M.LIMIT_STATUS_ON_0X417
+    self.assertFalse(used(["NZ6C-14D003-AL", "PZ11-14D003-EA"]))  # both Explorer programs out, two other cars in
+    self.assertFalse(used(own[:1]))  # one left out
+    self.assertFalse(used((*own, "NZ6C-14D003-AL")))  # a module this build has a row for
+    self.assertFalse(used((*own, "ZZ9Y-14D003-AA")))  # a module the file has no row for
+    self.assertTrue(used((*own, "ZZ9Z-14D003-AA")))  # the file's new module (ROW17)
+    self.assertTrue(used(own[::-1]))  # the same entries in another order
+    self.assertFalse(used((*own, "ZZ9Z-14D003-AA"), rows=M.ROWS))  # without its row
 
   def test_every_pair_is_two_part_numbers_and_a_wildcard_only_with_a_loan(self):
     """As the built-in rows are: a pair the module could never answer is refused, and a '*' data file, which matches

@@ -180,6 +180,15 @@ def rows_problem(rows, limit_status_on_0x417=M.LIMIT_STATUS_ON_0X417, superseded
   test_rows_are_consistent)."""
   if not all(is_part_number(s) for s in (*limit_status_on_0x417, *(s for s, _, _ in superseded))):
     return "a side table names something not a part number"
+  # the 0x417 list sets a panda bit on every CAN Ford whatever steers it: it keeps every entry of this build's, and adds
+  # one only for a module new to this build (no pair of its rows) that these rows bring. A removal or a correction of
+  # an entry needs a release
+  if not set(M.LIMIT_STATUS_ON_0X417) <= set(limit_status_on_0x417):
+    return "the 0x417 list leaves out a module this build reads there"
+  own = {s for r in M.ROWS for s, _ in r.pairs}
+  brought = {s for r in rows for s, _ in r.pairs} - own
+  if added := [s for s in limit_status_on_0x417 if s not in M.LIMIT_STATUS_ON_0X417 and s not in brought]:
+    return f"the 0x417 list adds {added[0]}, not a module new to this build with its row here"
   if problem := next((p for r in rows if (p := row_problem(r))), ""):
     return problem
   replaced, seen = {s for s, _, _ in superseded}, set()
@@ -243,15 +252,16 @@ def read_database(path) -> Database:
                   superseded=f.superseded)
 
 
-def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS) -> list[str]:
+def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS, limit_status_on_0x417=M.LIMIT_STATUS_ON_0X417,
+           superseded=M.SUPERSEDED) -> list[str]:
   """Write one file per bound count from FIRST_BOUND_COUNT to this build's, each with the rows that name a bound it
   has, a SHA-256 beside each, and the history with this database added. Returns that history. A database that is
   already the last one published writes nothing when this format's files are there, and only them when they are not;
   one that fails the checks a build's own rows pass (rows_problem) writes nothing."""
-  if problem := rows_problem(rows):
+  if problem := rows_problem(rows, limit_status_on_0x417, superseded):
     raise ValueError(problem)
   out = Path(out_dir)
-  new = database_hash(rows)
+  new = database_hash(rows, limit_status_on_0x417, superseded)
   counts = range(FIRST_BOUND_COUNT, len(M.PANDA_BOUNDS) + 1)
   published = bool(history) and history[-1] == new
   if published and all((out / file_name(count)).exists() for count in counts):
@@ -259,9 +269,13 @@ def export(out_dir, commit: str, date: str, history: list[str], rows=M.ROWS) -> 
   earlier = [h for h in history if h != new]
   for count in counts:
     kept = [r for r in rows if r.panda_bound <= count]
+    # an entry for a module whose every row is left out goes too (a build with this count would refuse it without its
+    # row); one with no row at all stays
+    left_out = {s for r in rows for s, _ in r.pairs} - {s for r in kept for s, _ in r.pairs}
+    status = [s for s in limit_status_on_0x417 if s not in left_out]
     text = json.dumps({"format": FORMAT, "bounds": count, "commit": commit, "date": date, "hash": new, "earlier": earlier,
                        "rows": rows_json(kept), "rows_hash": json_hash(rows_json(kept)),
-                       "limit_status_on_0x417": M.LIMIT_STATUS_ON_0X417, "superseded": M.SUPERSEDED}, indent=1, sort_keys=True) + "\n"
+                       "limit_status_on_0x417": status, "superseded": superseded}, indent=1, sort_keys=True) + "\n"
     path = out / file_name(count)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
