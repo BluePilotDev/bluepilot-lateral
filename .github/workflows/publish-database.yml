@@ -34,6 +34,7 @@ jobs:
       changed: ${{ steps.export.outputs.changed }}
       skipped: ${{ steps.export.outputs.skipped }}
       tip: ${{ steps.export.outputs.tip }}
+      base: ${{ steps.export.outputs.base }}
     steps:
     - uses: actions/checkout@v7
       with:
@@ -45,8 +46,10 @@ jobs:
       id: export
       run: |
         set -euo pipefail
+        base=
         if git -C lib ls-remote -q --exit-code origin refs/heads/database > /dev/null; then
           git -C lib fetch -q origin database
+          base=$(git -C lib rev-parse FETCH_HEAD)
           git -C lib worktree add -q --detach ../pub FETCH_HEAD
         else
           status=$?
@@ -64,6 +67,7 @@ jobs:
           echo "changed=$changed"
           echo "skipped=$(if [ "$status" -eq 3 ]; then tr '\n' ' ' < "$RUNNER_TEMP/skipped"; fi)"
           echo "tip=$(git -C lib rev-parse --short HEAD)"
+          echo "base=$base"
         } >> "$GITHUB_OUTPUT"
     - uses: actions/upload-artifact@v7
       if: steps.export.outputs.changed == 'true'
@@ -89,15 +93,25 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         REPO: https://github.com/${{ github.repository }}
         TIP: ${{ needs.export.outputs.tip }}
+        BASE: ${{ needs.export.outputs.base }}
       run: |
         set -euo pipefail
         auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
         git init -q pub
         cd pub
+        # onto the branch exactly as export read it: a re-run of an old run's publish job stops here
         if git -c http.extraheader="$auth" fetch -q --depth=1 "$REPO" database; then
+          if [ "$(git rev-parse FETCH_HEAD)" != "$BASE" ]; then
+            echo "::error::the database branch is at $(git rev-parse FETCH_HEAD), not '$BASE' as export read it: re-run the whole workflow"
+            exit 1
+          fi
           git checkout -q -B database FETCH_HEAD
           git rm -rq .
         else  # the first publish
+          if [ -n "$BASE" ]; then
+            echo "::error::the database branch can't be fetched, though export read it at $BASE"
+            exit 1
+          fi
           git checkout -q --orphan database
         fi
         cp -R ../tree/. .
