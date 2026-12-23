@@ -1,7 +1,8 @@
 # Publishes BluePilot's database (core/database.py, HOSTS.md "The downloaded database") on the `database` branch,
-# which only this workflow writes: one JSON file per bound count (v<format>/<count>.json), a SHA-256 beside each, and
-# history.json, every database hash published. A push to main that leaves the database as last published publishes
-# nothing. The export is the library's own code (tests/test_database.py); this only runs it and pushes.
+# which this workflow writes: one JSON file per bound count (v<format>/<count>.json), a SHA-256 beside each, and
+# history.json, every database hash published. Each run exports every main commit since the last publish that touched
+# the table or the export (.github/publish_database.sh); a database that is already the last published adds nothing.
+# The export is the library's own code (tests/test_database.py); this only runs it and pushes.
 name: publish database
 
 on:
@@ -11,6 +12,7 @@ on:
     paths:
       - core/module_tables.py
       - core/database.py
+      - .github/publish_database.sh
       - .github/workflows/publish-database.yml
   workflow_dispatch:
 
@@ -31,24 +33,24 @@ jobs:
     steps:
     - uses: actions/checkout@v7
       with:
-        path: bluepilot_lateral  # the package name the export runs under (python3 -m bluepilot_lateral.core.database)
-    - name: Export into the database branch and push it
+        ref: main  # main's tip, never the run's own commit: a re-run of an old run exports nothing old
+        fetch-depth: 0  # every commit since the last publish
+        path: lib
+    - name: Export every database on main since the last publish, and push them
       run: |
         set -euo pipefail
-        lib=bluepilot_lateral
-        if git -C "$lib" fetch -q --depth=1 origin database; then
-          git -C "$lib" worktree add -q -B database ../pub FETCH_HEAD
+        if git -C lib fetch -q origin database; then
+          git -C lib worktree add -q -B database ../pub FETCH_HEAD
         else  # the first publish
-          git -C "$lib" worktree add -q --orphan -b database ../pub
+          git -C lib worktree add -q --orphan -b database ../pub
         fi
-        python3 -m bluepilot_lateral.core.database pub --commit "$(git -C "$lib" rev-parse HEAD)" \
-          --date "$(git -C "$lib" log -1 --format=%cI)"
+        lib/.github/publish_database.sh lib pub
         git -C pub add -A
         if git -C pub diff --cached --quiet; then
-          echo "the database is the one last published: nothing to publish"
+          echo "nothing new on main since the last publish"
           exit 0
         fi
         git -C pub -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-          commit -q -m "Database from $(git -C "$lib" rev-parse --short HEAD)"
+          commit -q -m "Database from main at $(git -C lib rev-parse --short HEAD)"
         git -C pub push -q origin database
-        echo "published the database from $(git -C "$lib" rev-parse --short HEAD)"
+        echo "published up to $(git -C lib rev-parse --short HEAD)"
