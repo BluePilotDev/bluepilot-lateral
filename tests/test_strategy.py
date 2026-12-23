@@ -486,15 +486,13 @@ class TestStrategyTable(unittest.TestCase):
 
   def test_rows_are_consistent(self):
     from ..core.database import rows_problem
-    # what a downloaded database is held to as well: every row names a pair, no pair in two rows, ramp type, a limit's
+    # what a downloaded database is held to as well: every row names a pair, each two part numbers ('*' only with a
+    # loan), no pair in two rows, ramp type, a limit's
     # points, path angle on a full row, the fallback's ramp type on a row kept on the fallback (and the panda's tables)
     self.assertEqual(rows_problem(M.ROWS), "")
     for row in strategy.STRATEGY_TABLE:
       with self.subTest(row=row.vehicle):
-        for s, d in row.modules:
-          self.assertEqual(strategy.part_number(s.encode()), s)
-          if d != strategy.ANY_DATA_FILE:
-            self.assertEqual(strategy.part_number(d.encode()), d)
+        for s, _ in row.modules:
           self.assertNotIn(s, strategy.SUPERSEDED)
         self.assertTrue(row.precision in (0, 1))
         self.assertTrue(row.note)

@@ -28,6 +28,17 @@ FORMAT = 1  # the file's layout: bumped whenever ModuleRow's fields change (test
 FIRST_BOUND_COUNT = 16  # the bound count of the first build that reads a downloaded database: files start here
 BUILT_IN, DOWNLOADED = "built-in", "downloaded"  # Database.source
 
+# Ford part number: prefix-base-suffix, e.g. ML3V-14D003-BD. Every letter but I and O, W included (Ford's own records
+# hold N1WT-14H103-BBE and SL3T-13D061-HAW; none holds an I or an O in a part number). Here so the lookup
+# (core/strategy.py part_number) and the check on a database's pairs read one pattern
+PART_NUMBER = re.compile(rb"[A-HJ-NP-Z][0-9A-HJ-NP-Z]{3}-[0-9A-HJ-NP-Z]{5,6}-[A-HJ-NP-Z]{2,}")
+# A row's data file '*': any data file, only where the row names the loan (ModuleRow.lent)
+ANY_DATA_FILE = "*"
+
+
+def is_part_number(text: str) -> bool:
+  return PART_NUMBER.fullmatch(text.encode()) is not None
+
 
 @dataclass(frozen=True)
 class Database:
@@ -120,6 +131,9 @@ def row_problem(r: ModuleRow) -> str:
   preview and limit are the bound's. A row names nothing the panda doesn't hold already."""
   if not r.pairs:  # a row with no pair never matches
     return f"{r.vehicle}: no pairs"
+  for strategy, data_file in r.pairs:
+    if not is_part_number(strategy) or not (is_part_number(data_file) or (data_file == ANY_DATA_FILE and r.lent)):
+      return f"{r.vehicle}: {(strategy, data_file)} is not two part numbers ('*' only with a loan)"
   if r.level not in SupportLevel.__members__:
     return f"{r.vehicle}: level {r.level!r} is not a support level"
   if not 0 <= r.ramp_type <= 3:  # two bits on the wire

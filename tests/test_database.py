@@ -307,9 +307,20 @@ class TestRowsAgreeWithThePanda(unittest.TestCase):
     self.assertTrue(database.rows_problem((ROW17, dataclasses.replace(ROW17, vehicle="again"))))
     self.assertEqual(database.rows_problem(M.ROWS), "")
 
+  def test_every_pair_is_two_part_numbers_and_a_wildcard_only_with_a_loan(self):
+    """As the built-in rows are: a pair the module could never answer is refused, and a '*' data file, which matches
+    every data file of its strategy, only on a row that names the loan (ModuleRow.lent)."""
+    for pairs in ((("", ""),), (("x", "y"),), (("ML3V-14D003-BD", "ML34-14D007-edl"),), (("ML3V-14D003-BD ", "ML34-14D007-EDL"),),
+                  (("ML3V-14D003-BO", "ML34-14D007-EDL"),), (("ZZ9Z-14D003-AA", "*"),)):
+      with self.subTest(pairs=pairs):
+        self.assertFalse(self.used(dataclasses.replace(ROW17, pairs=pairs)))
+    self.assertTrue(self.used(dataclasses.replace(ROW17, pairs=(("ZZ9Z-14D003-AA", "*"),), lent="the BD row's numbers")))
+
   def test_the_pair_check_is_linear(self):
     """Many rows checked at once: a pair looked up in a set, not in every pair before it."""
-    rows = tuple(dataclasses.replace(ROW17, pairs=(("ZZ9Z-14D003-AA", f"ZZ9Z-14D007-{i}"),)) for i in range(40000))
+    letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # a part number's, no I or O
+    suffixes = ("".join(letters[i // 24 ** k % 24] for k in range(4)) for i in range(40000))
+    rows = tuple(dataclasses.replace(ROW17, pairs=(("ZZ9Z-14D003-AA", f"ZZ9Z-14D007-{x}"),)) for x in suffixes)
     start = time.monotonic()
     self.assertEqual(database.rows_problem(rows), "")
     self.assertLess(time.monotonic() - start, 1.0)  # about 0.1 s; a scan of every pair before each took 7 s

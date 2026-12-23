@@ -25,18 +25,15 @@ Path offset and curvature rate are sent inactive on every car.
 # rows in core/module_tables.py. A match gives the module's own constants (rates, preview, gain table, limits); no
 # match gives the "fallback" row: curvature only, comma's stock constants.
 # ---------------------------------
-import re  # regular expressions, to find a part number inside the raw answer bytes
 from dataclasses import dataclass, replace  # small fixed record types
 
 from ..host_types import SupportLevel  # support levels: supported / fallback / not supported...
 from . import module_tables as M  # the database tables
-from .database import BUILT_IN_DATABASE, BUILT_IN, Database, read_database  # a downloaded database, read at car start
+from .database import ANY_DATA_FILE, BUILT_IN_DATABASE, BUILT_IN, PART_NUMBER, Database, read_database  # a downloaded database, read at car start
 from .module_tables import ModuleLimit, ModulePreview  # record types for the module's lateral-acceleration limit and preview numbers
 
-# Ford part number: prefix-base-suffix, e.g. ML3V-14D003-BD. Every letter but I and O, W included (Ford's own records
-# hold N1WT-14H103-BBE and SL3T-13D061-HAW; none holds an I or an O in a part number)
-# the pattern a Ford part number must match (e.g. ML3V-14D003-BD)
-_PART_NUMBER = re.compile(rb"[A-HJ-NP-Z][0-9A-HJ-NP-Z]{3}-[0-9A-HJ-NP-Z]{5,6}-[A-HJ-NP-Z]{2,}")
+# the pattern a Ford part number must match (e.g. ML3V-14D003-BD; core/database.py PART_NUMBER)
+_PART_NUMBER = PART_NUMBER
 
 # The data identifiers the steering module answers to Ford's firmware query (car/ford/values.py FW_QUERY_CONFIG)
 # software/program part number
@@ -335,10 +332,6 @@ FALLBACK_ROW = StrategyRow("no row", (), SupportLevel.fallback, "", ramp_type=FA
 def fallback_curve_speed_lat_accel(v_ego: float) -> float:  # curve-speed planning on the fallback uses the lowest limit of all known modules (conservative)
   t = M.LIMIT_FALLBACK_CURVE_SPEED  # the database's fallback table
   return _interp(v_ego * 3.6, t.speeds_kph, t.lat_accel)  # look it up by km/h
-
-
-# A row's data file '*': any data file, only where the database row names the loan (module_tables.ModuleRow.lent)
-ANY_DATA_FILE = "*"  # wildcard data file
 
 
 # convert one database row into the StrategyRow used here
