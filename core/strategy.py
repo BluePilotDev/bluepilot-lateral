@@ -407,6 +407,9 @@ KEPT_ON_FALLBACK = "This steering software is known, and not yet supported"
 NOT_SUPPORTED = "This steering module has no lane centering, so BluePilot can't steer it"
 MATCHED = "Steering software and data file match BluePilot's database"
 OLDER_SOFTWARE, SERVICE_MESSAGE_53105 = M.OLDER_SOFTWARE, M.SERVICE_MESSAGE_53105  # the replaced levels' reasons
+# Kept for hosts, in the shape it always had: the build's own replaced levels (module_tables.SUPERSEDED) as strategy ->
+# {calibration prefix: reason}. The lookup reads the car start's database's, match.database.superseded
+SUPERSEDED: dict[str, dict[str, str]] = {s: {p: r for t, p, r in M.SUPERSEDED if t == s} for s, _, _ in M.SUPERSEDED}
 
 
 # is this an old, replaced level (module_tables.SUPERSEDED, or the car start's database's)? returns the message, or ""

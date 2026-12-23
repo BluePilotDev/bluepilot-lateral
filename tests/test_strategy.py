@@ -903,3 +903,23 @@ class TestLastAnswer(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestHostNames(unittest.TestCase):
+  """The names hosts import from here keep their shape (BluePilot's settings screen reads SUPERSEDED, ANY_DATA_FILE and
+  the reasons; its firmware report compares its pattern with _PART_NUMBER's)."""
+
+  def test_superseded_is_the_builds_replaced_levels_as_before(self):
+    self.assertEqual(list(strategy.SUPERSEDED.items()), [
+      ("RL34-14D003-AD", {"RL34-14D004-E": strategy.SERVICE_MESSAGE_53105, "": strategy.OLDER_SOFTWARE}),
+    ])
+    self.assertEqual(list(strategy.SUPERSEDED["RL34-14D003-AD"]), ["RL34-14D004-E", ""])
+    self.assertEqual(strategy.OLDER_SOFTWARE, "This steering software is older than Ford's current level")
+    self.assertEqual(strategy.SERVICE_MESSAGE_53105, "Ford has a service message for wheel oscillation with lane centering on some " +
+                     "2024 F-150s (SSM 53105). Ask a Ford dealer to update the power steering module")
+
+  def test_the_other_names_hosts_read(self):
+    self.assertEqual(strategy.ANY_DATA_FILE, "*")
+    self.assertEqual(strategy._PART_NUMBER.pattern, rb"[A-HJ-NP-Z][0-9A-HJ-NP-Z]{3}-[0-9A-HJ-NP-Z]{5,6}-[A-HJ-NP-Z]{2,}")
+    m = strategy.StrategyMatch(PscmIdentity(), None, strategy.NO_ANSWER)  # positional, as before
+    self.assertEqual((m.identity, m.row, m.reason), (PscmIdentity(), None, strategy.NO_ANSWER))
