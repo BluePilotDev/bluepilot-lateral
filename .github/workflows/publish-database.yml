@@ -2,7 +2,8 @@
 # which this workflow writes: one JSON file per bound count (v<format>/<count>.json), a SHA-256 beside each, and
 # history.json, every database hash published. Each run exports every main commit since the last publish that touched
 # the table or the export (.github/publish_database.sh); a database that is already the last published adds nothing.
-# The export is the library's own code (tests/test_database.py); this only runs it and pushes.
+# The export is the library's own code (tests/test_database.py). It runs in `export`, with a read-only token; `publish`
+# holds the write token and runs no code of the repo's, only git on the exported tree.
 name: publish database
 
 on:
@@ -17,48 +18,103 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:  # one publish at a time, in order: each adds to the history the last one wrote
   group: publish-database
   cancel-in-progress: false
 
 jobs:
-  publish:
+  export:
     # main's reviewed table only: a manual run from another branch publishes nothing
     if: github.ref == 'refs/heads/main'
-    environment: database-publish
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.export.outputs.changed }}
+      skipped: ${{ steps.export.outputs.skipped }}
+      tip: ${{ steps.export.outputs.tip }}
     steps:
     - uses: actions/checkout@v7
       with:
         ref: main  # main's tip, never the run's own commit: a re-run of an old run exports nothing old
         fetch-depth: 0  # every commit since the last publish
         path: lib
-    - name: Export every database on main since the last publish, and push them
+        persist-credentials: false
+    - name: Export every database on main since the last publish
+      id: export
       run: |
         set -euo pipefail
-        if git -C lib fetch -q origin database; then
-          git -C lib worktree add -q -B database ../pub FETCH_HEAD
-        else  # the first publish
-          git -C lib worktree add -q --orphan -b database ../pub
+        if git -C lib ls-remote -q --exit-code origin refs/heads/database > /dev/null; then
+          git -C lib fetch -q origin database
+          git -C lib worktree add -q --detach ../pub FETCH_HEAD
+        else
+          status=$?
+          [ "$status" -eq 2 ] || exit "$status"  # 2: no database branch yet, the first publish; else unreachable
+          mkdir pub
         fi
         status=0
         lib/.github/publish_database.sh lib pub "$RUNNER_TEMP/skipped" || status=$?
         if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
-          exit "$status"  # failed before it finished: nothing pushed
+          exit "$status"
         fi
-        git -C pub add -A
-        if git -C pub diff --cached --quiet; then
-          echo "nothing new on main since the last publish"
-        else
-          git -C pub -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "Database from main at $(git -C lib rev-parse --short HEAD)"
-          git -C pub push -q origin database
-          echo "published up to $(git -C lib rev-parse --short HEAD)"
+        if [ ! -e pub/.git ] || [ -n "$(git -C pub status --porcelain)" ]; then changed=true; else changed=false; fi
+        rm -f pub/.git
+        {
+          echo "changed=$changed"
+          echo "skipped=$(if [ "$status" -eq 3 ]; then tr '\n' ' ' < "$RUNNER_TEMP/skipped"; fi)"
+          echo "tip=$(git -C lib rev-parse --short HEAD)"
+        } >> "$GITHUB_OUTPUT"
+    - uses: actions/upload-artifact@v7
+      if: steps.export.outputs.changed == 'true'
+      with:
+        name: database
+        path: pub
+
+  publish:
+    needs: export
+    if: needs.export.outputs.changed == 'true'
+    environment: database-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        name: database
+        path: tree
+    - name: Commit the exported tree onto the database branch and push it
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: https://github.com/${{ github.repository }}
+        TIP: ${{ needs.export.outputs.tip }}
+      run: |
+        set -euo pipefail
+        auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+        git init -q pub
+        cd pub
+        if git -c http.extraheader="$auth" fetch -q --depth=1 "$REPO" database; then
+          git checkout -q -B database FETCH_HEAD
+          git rm -rq .
+        else  # the first publish
+          git checkout -q --orphan database
         fi
-        if [ "$status" -eq 3 ]; then  # exit 3: commits skipped, the rest published; builds cut from those never update
-          echo "::error::the database was not exported at: $(tr '\n' ' ' < "$RUNNER_TEMP/skipped")"
-          exit 1
-        fi
+        cp -R ../tree/. .
+        git add -A
+        git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+          commit -q -m "Database from main at $TIP"
+        git -c http.extraheader="$auth" push -q "$REPO" database
+        echo "published up to $TIP"
+
+  skipped:  # after the push: a skipped commit fails the run, naming it
+    needs: [export, publish]
+    if: ${{ !cancelled() && needs.export.outputs.skipped != '' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+    - env:
+        SKIPPED: ${{ needs.export.outputs.skipped }}
+      run: |
+        echo "::error::the database was not exported at: $SKIPPED (builds cut from them never take a downloaded database)"
+        exit 1
