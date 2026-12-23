@@ -60,6 +60,21 @@ class TestExport(unittest.TestCase):
       self.assertEqual(len(data["rows"]), len(M.ROWS) + (count >= 17))
       self.assertEqual((self.out / f"v1/{count}.json.sha256").read_text(), f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {count}.json\n")
 
+  def test_an_older_builds_file_with_fewer_rows_is_used_by_that_build(self):
+    """Each file's rows_hash is of its own rows: the 16-bound file of a 17-bound table reads back on a 16-bound build."""
+    row17 = dataclasses.replace(M.ROWS[0], vehicle="on bound 17", pairs=(("ZZ9Z-14D003-AA", "ZZ9Z-14D007-AA"),), panda_bound=17)
+    export(self.out, ("1" * 64,), (*M.ROWS, row17), (*M.PANDA_BOUNDS, (1, 1)))
+    with mock.patch.object(database, "BUILT_IN_DATABASE", dataclasses.replace(database.BUILT_IN_DATABASE, hash="1" * 64)):
+      db = database.read_database(self.out / "v1/16.json")
+    self.assertEqual((db.source, db.reason, db.rows), (database.DOWNLOADED, "", M.ROWS))
+
+  def test_a_database_published_before_and_back_again_is_published(self):
+    """main went A, B, back to A: A is published again, newer than B, and its file never lists its own hash as earlier
+    (a build on A still uses its own, the same rows)."""
+    a, b = database.database_hash(M.ROWS), "2" * 64
+    self.assertEqual(export(self.out, (a, b)), [a, b, a])
+    self.assertEqual(json.loads((self.out / database.file_name()).read_text())["earlier"], [b])
+
   def test_an_unchanged_database_publishes_nothing(self):
     history = ["1" * 64, database.database_hash(M.ROWS)]
     self.assertEqual(export(self.out, history), history)
@@ -200,7 +215,7 @@ class TestRead(unittest.TestCase):
   def test_a_field_of_the_wrong_type_is_refused(self):
     data = file_data()
     first = data["rows"][0]
-    for change in ({"panda_bound": True}, {"panda_bound": 1.0}, {"t_start": True}, {"panda_bound": "1"}, {"path_angle": 1}, {"t_start": "2.0"},
+    for change in ({"panda_bound": True}, {"panda_bound": 1.0}, {"preview": {**first["preview"], "t_per_curvature": True}}, {"panda_bound": "1"}, {"path_angle": 1}, {"t_start": "2.0"},
                    {"vehicle": None}, {"pairs": [["ML3V-14D003-BD"]]}, {"pairs": "ML3V"}, {"limit": [1.0]},
                    {"preview": {**first["preview"], "k2": 0.1}}, {"preview": {**first["preview"], "t_max": None}}):
       with self.subTest(change=change):
@@ -438,7 +453,8 @@ class TestRowRanges(unittest.TestCase):
     lim = M.LIMIT_F150_2021
     off = dataclasses.replace(ROW17, level="fallback", path_angle=False, path_angle_run="", panda_bound=0, panda_curve=0, panda_limit=0)
     self.assertTrue(self.used(off))
-    for limit in (dataclasses.replace(lim, lat_accel=lim.lat_accel[:-1]), dataclasses.replace(lim, speeds_kph=(15.0, 0.0, *lim.speeds_kph[2:]))):
+    for limit in (dataclasses.replace(lim, lat_accel=lim.lat_accel[:-1]), dataclasses.replace(lim, speeds_kph=(15.0, 0.0, *lim.speeds_kph[2:])),
+                  dataclasses.replace(lim, speeds_kph=(0.0, 0.0, *lim.speeds_kph[2:]))):  # two values at one speed
       with self.subTest(limit=limit):
         self.assertFalse(self.used(dataclasses.replace(off, limit=limit)))
 
