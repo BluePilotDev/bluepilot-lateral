@@ -9,7 +9,8 @@
 # A commit whose export fails (a table its own tests refuse) is skipped and the rest still exported, but loudly: builds
 # cut from it can never take a downloaded database. The script still writes every file and `published-from`, lists the
 # skipped commits (on stdout and, when given, one a line in the skipped list file) and exits 3; any other failure exits
-# with its own code before writing `published-from`.
+# with its own code before writing `published-from`. A `published-from` that is not a commit of main's history up to
+# its tip fails at once, before anything is written.
 set -euo pipefail
 lib=$(cd "$1" && pwd)
 pub=$(cd "$2" && pwd)
@@ -18,8 +19,14 @@ skipped=()
 marker="$pub/published-from"
 tip=$(git -C "$lib" rev-parse HEAD)
 if [ -f "$marker" ]; then
+  from=$(cat "$marker")
+  # a commit of main's history, or nothing is written: an empty or wrong one would skip every commit since
+  if ! [[ "$from" =~ ^[0-9a-f]{40}$ ]] || ! git -C "$lib" merge-base --is-ancestor "$from" "$tip"; then
+    echo "::error::published-from is '$from', not a commit of main's history up to $tip: correct it on the database branch"
+    exit 1
+  fi
   # first parent: only commits that were main's tip, never a merged branch's own commits
-  commits=$(git -C "$lib" rev-list --first-parent --reverse "$(cat "$marker")..$tip" -- core/module_tables.py core/database.py)
+  commits=$(git -C "$lib" rev-list --first-parent --reverse "$from..$tip" -- core/module_tables.py core/database.py)
 else
   commits=$tip
 fi
