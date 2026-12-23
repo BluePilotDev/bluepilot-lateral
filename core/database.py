@@ -131,9 +131,8 @@ def row_problem(r: ModuleRow) -> str:
     p, curve = r.preview, M.PANDA_CURVES[r.panda_curve - 1]
     if any(getattr(curve, k) != getattr(p, k) for k in PANDA_HELD) or r.t_start < M.PANDA_CURVES_T_START[r.panda_curve - 1]:
       return f"{r.vehicle}: its preview is not gain curve {r.panda_curve}'s"
-    # the numbers the controller models the module's T with that the curve doesn't hold
-    if r.level != "full" or not (0 <= r.t_start <= p.t_max and p.t_per_curvature >= 0 and p.t_precision >= 0 and p.t_rise > 0):
-      return f"{r.vehicle}: path angle needs a full row, and its preview time numbers in range"
+    if r.level != "full":  # a preview only on a row confirmed against the module (test_rows_are_consistent)
+      return f"{r.vehicle}: path angle needs a full row"
   if r.panda_limit:
     table = M.PANDA_LIMITS[r.panda_limit - 1]  # None: comma's cap, for a module with no limit of its own
     if (table is None) != (r.limit is None) or (table and r.limit and (table.speeds_kph, table.lat_accel) != (r.limit.speeds_kph, r.limit.lat_accel)):

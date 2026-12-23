@@ -489,8 +489,8 @@ class TestStrategyTable(unittest.TestCase):
     seen = set()
     for row, r in zip(strategy.STRATEGY_TABLE, M.ROWS, strict=True):
       with self.subTest(row=row.vehicle):
-        # the ranges a downloaded row is held to as well: ramp type, a limit's points, path angle on a full row with
-        # its preview time numbers in range, the fallback's ramp type on a row kept on the fallback (and the panda's)
+        # the ranges a downloaded row is held to as well: ramp type, a limit's points, path angle on a full row, the
+        # fallback's ramp type on a row kept on the fallback (and the panda's tables)
         self.assertEqual(row_problem(r), "")
         self.assertTrue(row.modules)
         for s, d in row.modules:

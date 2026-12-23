@@ -337,12 +337,7 @@ class TestRowRanges(unittest.TestCase):
 
   used = TestRowsAgreeWithThePanda.used
 
-  def test_a_path_angle_rows_own_preview_numbers_are_in_range(self):
-    p = M.PREVIEW_F150_2021
-    for change in ({"t_max": 1.3}, {"t_per_curvature": -1.0}, {"t_precision": -0.1}, {"t_rise": 0.0}):
-      with self.subTest(change=change):
-        self.assertFalse(self.used(dataclasses.replace(ROW17, preview=dataclasses.replace(p, **change))))
-    self.assertFalse(self.used(dataclasses.replace(ROW17, t_start=p.t_max + 0.1)))  # T never starts above its most
+  def test_path_angle_only_on_a_full_row(self):
     self.assertFalse(self.used(dataclasses.replace(ROW17, level="curvature")))  # a preview only on a full row
 
   def test_a_limit_has_a_value_at_each_of_its_speeds_in_order(self):
