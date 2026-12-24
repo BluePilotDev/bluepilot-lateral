@@ -25,6 +25,10 @@ jobs:
   release-branch:
     runs-on: ubuntu-24.04
     timeout-minutes: 120  # waits for ford-op/opendbc's required checks, then bp-sunnypilot's
+    env:
+      # the org that holds opendbc and bp-sunnypilot (BluePilotDev/bluepilot#816): set the repository variable
+      # BP_FORKS_OWNER once both repos are in the new org; a release waits until then
+      BP_FORKS_OWNER: ${{ vars.BP_FORKS_OWNER || 'ford-op' }}
     steps:
     - uses: actions/checkout@v7
       with:
@@ -44,7 +48,7 @@ jobs:
       with:
         app-id: ${{ secrets.SYNC_APP_ID }}
         private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
-        owner: ford-op
+        owner: ${{ env.BP_FORKS_OWNER }}
         repositories: opendbc,bp-sunnypilot
     - name: opendbc bump (merged on green), then the bp-sunnypilot PR (merged on green unless Ford code changed outside the library)
       env:
