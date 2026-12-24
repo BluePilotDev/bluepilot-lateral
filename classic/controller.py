@@ -10,6 +10,8 @@ Changes from bp-dev, each added with firmware control, none of them needing a mo
   - the angle-mode bits ride on the host's own Lane_Assist_Data1 (lka_bits), which also gives Ford's own lane keeping
     back while openpilot isn't steering;
   - "Disable BP Lateral Control" is read at car init only (the host then runs comma's stock path for the drive).
+  - the 2022-24 Expedition has its own angle-mode command at low speed (values.AngleLowSpeed); every other
+    platform's is unchanged.
 
 Holds the two strategies, LateralCurvExt and LateralAngleExt, with the inputs and state they
 share, and does the strategy dispatch and message assembly. Lives above both strategy modules
@@ -41,7 +43,8 @@ from .lateral_angle_ext import LateralAngleExt  # angle-mode strategy
 from .lateral_curv_ext import LateralCurvExt, PrimaryLateralControl  # curvature-mode strategy, and the enum that says which mode is selected
 from ..params.param_store import ParamStore  # the settings as published by the host
 from ..core.values_ext import FordSafetyFlagsSP  # the startup safety bits
-from .values import (  # per-platform pinion geometry, and the panda's pinion band
+from .values import (  # per-platform pinion geometry, the panda's pinion band and curvature mode's path angle range
+  SWITCH_PATH_ANGLE_MAX,
   FORD_PINION_FITTED_GEOMETRY, FORD_PINION_WHEELBASE, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND, PINION_SHADOW_BAND_MARGIN,
 )
 from .human_turn import HumanTurnDetector  # classic's copy of the driver's-turn latch
@@ -269,10 +272,16 @@ class ClassicLateral:
     self.frame = frame  # remember the frame number
     self.inputs.update(inputs)  # take the host inputs
     self.panda_lateral_allowed = bool(inputs.pandaLateralAllowed)  # does the panda allow steering right now?
+    was_angle_mode = self.angle_mode
     self.curv.update_lateral_params(params)  # read curvature-mode settings
+    # Switched out of angle mode in a turn, curvature mode's request would come on top of the path angle still being wound
+    # down (values.py SWITCH_PATH_ANGLE_MAX), and with more than 0.25 rad the panda would refuse every frame. Angle mode
+    # steers on until the road is nearly straight (the path angle is 0 while not steering: the switch then is at once)
+    if was_angle_mode and not self.angle_mode and abs(self.shared.path_angle_last) > SWITCH_PATH_ANGLE_MAX:
+      self.curv.primary_lateral_control = PrimaryLateralControl.angle
     self.angle.update_angle_params(params)  # read angle-mode settings
 
-  # True when the user selected angle mode
+  # True while angle mode steers: the user selected it, or left it in a turn that isn't over yet
   @property
   def angle_mode(self) -> bool:
     return self.curv.primary_lateral_control == PrimaryLateralControl.angle
