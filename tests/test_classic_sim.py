@@ -188,7 +188,7 @@ class TestClassicBehindThePanda(unittest.TestCase):
         with self.subTest(car=str(car), peak=peak):
           sim = _sim(car, None, params=dict(FIRMWARE_OFF), published=dict(ANGLE), path_angle=None)
           try:
-            switched_at = None
+            switched_at = 0  # 0: not yet
             for i in range(900):
               k = float(interp(i, [200, 500], [peak, 0.]))  # the turn ends
               sim.path_curvature = k
@@ -198,7 +198,6 @@ class TestClassicBehindThePanda(unittest.TestCase):
               if not sim.CI.CC.bp.classic.angle_mode:
                 switched_at = switched_at or i
                 self.assertLess(abs(sim.CI.CC.bp.status().pathAngle), 0.035)
-            self.assertIsNotNone(switched_at)
             self.assertGreater(switched_at, 350)
             self.assertEqual([f.step for f in sim.frames if not f.accepted], [])
           finally:
