@@ -10,6 +10,8 @@ Changes from bp-dev, each added with firmware control, none of them needing a mo
   - the angle-mode bits ride on the host's own Lane_Assist_Data1 (lka_bits), which also gives Ford's own lane keeping
     back while openpilot isn't steering;
   - "Disable BP Lateral Control" is read at car init only (the host then runs comma's stock path for the drive).
+  - the 2022-24 Expedition has its own angle-mode command below about 45 mph (values.AngleLowSpeed); every other
+    platform's is unchanged.
 
 Holds the two strategies, LateralCurvExt and LateralAngleExt, with the inputs and state they
 share, and does the strategy dispatch and message assembly. Lives above both strategy modules

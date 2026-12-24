@@ -1,4 +1,6 @@
 """BluePilot's own lateral (classic/, bp-dev's): its tables and its startup bits."""
+from typing import NamedTuple  # small typed records
+
 from ...car import structs  # openpilot's message types
 from ...car.lateral import AngleSteeringLimits  # the record type for a curvature rate-limit table
 from .. import host_types  # the host contract types
@@ -196,6 +198,22 @@ ANGLE_GAIN_CANFD_BOF_CARS = frozenset({
 ANGLE_GAIN_EXPEDITION_CARS = frozenset({
   "FORD_EXPEDITION_MK4",
 })
+
+# ---- angle mode below about 45 mph, per platform ----
+# Angle mode sizes the path angle as curvature x speed x gain. That is right where the steering module's answer to a path
+# angle falls with speed. The Expedition's does so only above about 45 mph; below that it is the same at every speed, so
+# the command comes out too small as the car slows (issue #65: half the requested curvature at 20-30 mph).
+#   floor: the speed used in that product is held up to this, m/s (0 = off). It fades out from 9 to 4.5 m/s.
+#   plan_blend: the predicted path's share of the request up to 40 mph; it goes to the usual 0.50 by 55 mph. The predicted
+#     path follows a car that turns too little, so it pulls the request down with it.
+#   gentle_gain: the gain on gentle curves (radius over about 1400 m) up to 30 mph, where sharper ones get 1.30.
+class AngleLowSpeed(NamedTuple):
+  floor: float
+  plan_blend: float
+  gentle_gain: float
+
+ANGLE_LOW_SPEED_DEFAULT = AngleLowSpeed(floor=0.0, plan_blend=0.50, gentle_gain=1.0)  # every other platform: unchanged
+ANGLE_LOW_SPEED_EXPEDITION = AngleLowSpeed(floor=42.0 * 0.44704, plan_blend=0.0, gentle_gain=1.2)  # 2022-24 Expedition, measured on a 2023
 ANGLE_GAIN_CANFD_SUV_CARS = frozenset({
   "FORD_MUSTANG_MACH_E_MK1",
   "FORD_ESCAPE_MK4_5",
