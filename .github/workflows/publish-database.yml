@@ -3,7 +3,8 @@
 # history.json, every database hash published. Each run exports every main commit since the last publish that touched
 # the table or the export (.github/publish_database.sh); a database that is already the last published adds nothing.
 # The export is the library's own code (tests/test_database.py). It runs in `export`, with a read-only token; `publish`
-# holds the write token and runs no code of the repo's, only git on the exported tree.
+# runs no code of the repo's, only git on the exported tree, and pushes as the sync App: a ruleset lets nobody else
+# create, move or delete the `database` branch.
 name: publish database
 
 on:
@@ -81,16 +82,21 @@ jobs:
     environment: database-publish
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: write
+    permissions: {}
     steps:
     - uses: actions/download-artifact@v8
       with:
         name: database
         path: tree
+    - uses: actions/create-github-app-token@v2
+      id: app
+      with:
+        app-id: ${{ secrets.SYNC_APP_ID }}
+        private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
+        permission-contents: write  # this repo only, nothing but contents
     - name: Commit the exported tree onto the database branch and push it
       env:
-        GH_TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ steps.app.outputs.token }}
         REPO: https://github.com/${{ github.repository }}
         TIP: ${{ needs.export.outputs.tip }}
         BASE: ${{ needs.export.outputs.base }}
@@ -116,7 +122,7 @@ jobs:
         fi
         cp -R ../tree/. .
         git add -A
-        git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+        git -c user.name="bluepilot-sync[bot]" -c user.email="348581487+bluepilot-sync[bot]@users.noreply.github.com" \
           commit -q -m "Database from main at $TIP"
         git -c http.extraheader="$auth" push -q "$REPO" database
         echo "published up to $TIP"
