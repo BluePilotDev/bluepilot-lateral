@@ -547,7 +547,7 @@ class LateralAngleExt:
 
     # Speed-interpolated gain: at low speed both curves use fixed values; at high speed the params take effect.
     # gentle-curve gain: 1.0 (or the platform's) at 30 mph (13.5 m/s), platform gain x user damping at 60 mph (26.8 m/s).
-    # A platform's own value stops at the sharp-curve gain: a gentle curve never gets more than a sharp one.
+    # A platform's own value stops at the user's sharp-curve gain, and never goes under every platform's 1.0.
     low_speed_gentle_gain = min(self.low_speed.gentle_gain, max(1.0, 1.30 * self.low_speed_curv_factor))
     self.low_gain_calc = interp(
       v_ego, [13.5, 26.82], [low_speed_gentle_gain, (self.path_angle_gain_lowC_highV * self.user_dampening_factor)]

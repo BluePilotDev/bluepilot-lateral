@@ -199,14 +199,20 @@ ANGLE_GAIN_EXPEDITION_CARS = frozenset({
   "FORD_EXPEDITION_MK4",
 })
 
-# ---- angle mode below about 45 mph, per platform ----
+# The panda's path angle range in curvature mode, rad (safety/classic/ford_declarations.h FORD_BPC_PATH_ANGLE_MAX); angle
+# mode's is the signal's whole range. A live switch out of angle mode waits until the path angle is inside this.
+CURVATURE_MODE_PATH_ANGLE_MAX = 0.25
+
+# ---- angle mode at low speed, per platform ----
 # Angle mode sizes the path angle as curvature x speed x gain. That is right where the steering module's answer to a path
-# angle falls with speed. The Expedition's does so only above about 45 mph; below that it is the same at every speed, so
-# the command comes out too small as the car slows (issue #65: half the requested curvature at 20-30 mph).
+# angle falls with speed. A 2023 Expedition's, measured with small angles, falls only above about 45 mph and is close to
+# constant from there down to about 10 mph, so the command comes out too small as the car slows (issue #65: half the
+# requested curvature at 20-30 mph).
 #   floor: the speed used in that product is held up to this, m/s (0 = off). It fades out from 9 to 4.5 m/s.
 #   plan_blend: the predicted path's share of the request up to 40 mph; it goes to the usual 0.50 by 55 mph. The predicted
 #     path follows a car that turns too little, so it pulls the request down with it.
-#   gentle_gain: the gain on gentle curves (radius over about 1400 m) up to 30 mph, where sharper ones get 1.30.
+#   gentle_gain: the gain on gentle curves (radius over about 1400 m) up to 30 mph, where sharper ones get 1.30; it
+#     goes to the usual high speed gain by 60 mph.
 class AngleLowSpeed(NamedTuple):
   floor: float
   plan_blend: float

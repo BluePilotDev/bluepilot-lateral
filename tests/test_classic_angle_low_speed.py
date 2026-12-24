@@ -55,14 +55,14 @@ class TestAngleLowSpeed(unittest.TestCase):
 
   def test_expedition_command_does_not_shrink_with_speed(self):
     """From 9 m/s to the floor the same curve gets the same path angle: sharp ones at 1.30, gentle ones at 1.2."""
-    floor = ANGLE_LOW_SPEED_EXPEDITION.floor
+    floor = 42 * MPH  # written out: the value the drives measured
     for mph in (21, 25, 30):
       with self.subTest(mph=mph):
         self.assertAlmostEqual(_settled(CAR.FORD_EXPEDITION_MK4, mph, SHARP), SHARP * floor * 1.30, places=9)
         self.assertAlmostEqual(_settled(CAR.FORD_EXPEDITION_MK4, mph, GENTLE), GENTLE * floor * 1.2, places=9)
 
   def test_expedition_follows_the_request_not_the_lagging_path_at_low_speed(self):
-    for mph, share in ((25, 0.0), (40, 0.0), (55, 0.5), (70, 0.5)):
+    for mph, share in ((25, 0.0), (40, 0.0), (47.5, 0.25), (55, 0.5), (70, 0.5)):
       with self.subTest(mph=mph):
         full = _settled(CAR.FORD_EXPEDITION_MK4, mph, SHARP / 2)
         lagging = _settled(CAR.FORD_EXPEDITION_MK4, mph, SHARP / 2, predicted=SHARP / 4)
@@ -72,6 +72,7 @@ class TestAngleLowSpeed(unittest.TestCase):
     floor = ANGLE_LOW_SPEED_EXPEDITION.floor
     for v in (-1.0, 0.0, 2.0, 4.5):
       self.assertEqual(path_angle_speed(v, floor), max(v, 0.0))
+    self.assertAlmostEqual(path_angle_speed(6.75, floor), (6.75 + floor) / 2)  # halfway through the fade
     for v in (9.0, 12.0, floor):
       self.assertAlmostEqual(path_angle_speed(v, floor), floor)
     for v in (floor + 0.1, 30.0):
@@ -82,15 +83,15 @@ class TestAngleLowSpeed(unittest.TestCase):
       self.assertEqual(path_angle_speed(v, 0.0), v)
 
   def test_gentle_gain_stops_at_the_owners_sharp_gain(self):
-    """An owner who turned Low Speed Adjustment Factor down gets no more on a gentle curve than on a sharp one, and never
-    less than every platform's 1.0."""
+    """An owner who turned Low Speed Adjustment Factor down gets no more than the sharp gain on a gentle curve, except that
+    the gentle gain never goes under every platform's 1.0 (so under 0.77 the gentle one is the larger, as before)."""
     floor = ANGLE_LOW_SPEED_EXPEDITION.floor
     for factor, gain in ((0.5, 1.0), (0.8, 1.04), (0.9, 1.17), (1.0, 1.2), (1.25, 1.2)):
       with self.subTest(factor=factor):
         sent = _settled(CAR.FORD_EXPEDITION_MK4, 25, GENTLE, params={"FordLowSpeedFactor_ang": factor})
         self.assertAlmostEqual(sent, GENTLE * floor * gain, places=9)
 
-  def test_command_grows_with_the_curve(self):
+  def test_command_grows_with_the_curve_at_the_default_settings(self):
     for mph in (15, 25, 35, 45):
       with self.subTest(mph=mph):
         sent = [_settled(CAR.FORD_EXPEDITION_MK4, mph, k * 1e-5) for k in range(20, 200, 6)]
