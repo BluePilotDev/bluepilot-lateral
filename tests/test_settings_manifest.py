@@ -7,7 +7,7 @@ from ..classic.values import FORD_PINION_FITTED_GEOMETRY
 
 PARAMS_KEYS_H = [
   '{"disable_BP_lat_UI", {PERSISTENT | BACKUP, BOOL, "0"}},',
-  '{"FordPrefFirmwareLateral", {PERSISTENT | BACKUP, BOOL, "0"}},',
+  '{"FordPrefFirmwareLateral", {PERSISTENT | BACKUP, BOOL, "1"}},',
   '{"enable_human_turn_detection_curv", {PERSISTENT | BACKUP, BOOL, "1"}},',
   '{"enable_lane_positioning_curv", {PERSISTENT | BACKUP, BOOL, "0"}},',
   '{"enable_lane_full_mode_curv", {PERSISTENT | BACKUP, BOOL, "0"}},',
@@ -70,10 +70,10 @@ class TestSettingsManifest(unittest.TestCase):
       self.assertNotIn(key, TUNING_KEYS)
       self.assertNotIn(key, PER_FRAME_KEYS)
     self.assertEqual(set(TUNING_KEYS), {s.key for s in SETTINGS} - set(chooser))
-    self.assertIs(startup_value({}, "FordPrefFirmwareLateral"), False)  # off by default
-    self.assertIs(startup_value({"FordPrefFirmwareLateral": "1"}, "FordPrefFirmwareLateral"), True)  # a stored on wins
+    self.assertIs(startup_value({}, "FordPrefFirmwareLateral"), True)  # on by default
+    self.assertIs(startup_value({"FordPrefFirmwareLateral": "0"}, "FordPrefFirmwareLateral"), False)  # a stored off wins
     firmware = next(s for s in SETTINGS if s.key == "FordPrefFirmwareLateral")
-    self.assertNotIn("on by default", firmware.description.lower())
+    self.assertTrue("on by default" in firmware.description.lower())
 
   def test_startup_keys_are_the_settings_read_at_car_init(self):
     """Car init reads these once (the panda is told then), so a host lets one be changed only while the car is off and
@@ -88,11 +88,12 @@ class TestSettingsManifest(unittest.TestCase):
         self.assertNotIn("restarts", s.description)
 
   def test_firmware_control_is_called_database_tuning(self):
-    """Users see FordPrefFirmwareLateral as "Database Tuning (Alpha)", and its description opens with the same word;
+    """Users see FordPrefFirmwareLateral as "Database Tuning", with no Alpha label now that it is on by default;
     the key keeps its name, so a saved setting still applies."""
     setting = next(s for s in SETTINGS if s.key == "FordPrefFirmwareLateral")
-    self.assertEqual(setting.label, "Database Tuning (Alpha)")
-    self.assertTrue(setting.description.startswith("Alpha. "))
+    self.assertEqual(setting.label, "Database Tuning")
+    self.assertTrue(setting.description.startswith("On by default. "))
+    self.assertFalse("alpha" in (setting.label + setting.description).lower())
     self.assertTrue("database" in setting.description)
     self.assertNotIn("table", setting.description)
 

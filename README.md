@@ -6,7 +6,7 @@ BluePilot's Ford lateral control as a library an opendbc fork mounts at `opendbc
 
 Chosen once, at car start, from two settings and the steering module's row (`core/values_ext.ford_safety_param`); the panda is told then which of its checks to run. Users see the setting `FordPrefFirmwareLateral` as **"Database Tuning"** (the table of modules is "BluePilot's database" to them); this code calls what it turns on *firmware control*.
 
-| | "Database Tuning" off (the default) | on, the module has a row | on, no row (no answer, unknown, kept on the fallback) |
+| | "Database Tuning" off (a stored "0") | on (the default), the module has a row | on, no row (no answer, unknown, kept on the fallback) |
 |---|---|---|---|
 | steers | BluePilot's own lateral (`classic/`, bp-dev's) | firmware control (`core/`) | BluePilot's own lateral (`classic/`) |
 | tuning | all of BluePilot's lateral settings | none (a host grays them out) | all of BluePilot's lateral settings |
@@ -32,7 +32,7 @@ Every Ford it steers is steered by curvature, from the planner's desired curvatu
 Path offset and curvature rate are always sent inactive.
 
 - `core/strategy.py`: the table, keyed on the module's strategy (F188) and data file (F10A), exact matches only. Ford changes both over the air.
-- The steering module's part numbers come from Ford's firmware query (`car/ford/values.py`: F188, and F10A and F124 logged), never cached for a Ford (`car/car_helpers.py`). Both are BluePilot's Ford car code's (ford-op/opendbc `bp-full`): on a host without them no row matches ([HOSTS.md](HOSTS.md), At car start).
+- The steering module's part numbers come from Ford's firmware query (`car/ford/values.py`: F188, and F10A and F124 logged), never cached for a Ford (`car/car_helpers.py`). Both are BluePilot's Ford car code's (BluePilotDev/opendbc `bp-full`): on a host without them no row matches ([HOSTS.md](HOSTS.md), At car start).
 - `core/carcontroller_ext.py`: the controller. `core/request.py`: when to ask the module at all. `core/limits.py`: the panda's window, as the controller sees it. `core/module_tables.py`: every row's numbers and the panda's tables, read from each module's own calibration and maintained by hand (how a row gets in: its header, and [HOSTS.md](HOSTS.md), At car start).
 - `can/fordcan_ext.py` and `core/carcontroller_ext.py` `_frame`: how a lane message is built and packed.
 - `layer/`: what BluePilot adds over the core: `layer/lateral.py` (the host-facing object: inputs, restart, status) and `layer/health.py` (what the module says: Denied, or its inputs Faulty). The core imports nothing of it.
