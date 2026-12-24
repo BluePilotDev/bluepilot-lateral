@@ -21,7 +21,7 @@ FORD_HOST_ONLY_PLATFORMS: frozenset[str] = frozenset({
   "FORD_EDGE_MK2",     # StarPilot
   "FORD_MONDEO_MK5",   # BP7, StarPilot
   "FORD_TRANSIT_MK5",  # StarPilot
-  # BluePilot's Ford car code (ford-op/opendbc bp-full)
+  # BluePilot's Ford car code (BluePilotDev/opendbc bp-full)
   "FORD_BRONCO_SPORT_MK1_5", "FORD_EXPEDITION_MK5_5", "FORD_EXPLORER_MK6_5", "FORD_F_150_MK14_5", "FORD_F_SUPER_DUTY_MK5",
   "FORD_MAVERICK_MK1_5", "FORD_MUSTANG_MACH_E_MK1_5", "FORD_MUSTANG_MK7", "FORD_TRANSIT_MK4_5",
 })

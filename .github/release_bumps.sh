@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# A library release, through to a bp-sunnypilot PR (spec: ford-op/bg-opendbc#97). Bumps the library in
-# ford-op/opendbc and merges that PR once its required checks pass (nothing else auto-merges there), then
+# A library release, through to a bp-sunnypilot PR (spec: ford-op/z-bg-opendbc-legacy#97). Bumps the library in
+# BluePilotDev/opendbc and merges that PR once its required checks pass (nothing else auto-merges there), then
 # opens the bp-sunnypilot PR that moves opendbc_repo to the new bp-opendbc, listing the panda firmware and
 # lateral Python it changes. A pin bump never asks for a drive: that happens before the change merges into the
 # library. That PR is merged on green too unless the pin range carries Ford code from outside the library
@@ -26,7 +26,7 @@ LIB=$(pwd)
 WORK=$(mktemp -d)
 git config --global user.name "bluepilot-sync[bot]"
 git config --global user.email "348581487+bluepilot-sync[bot]@users.noreply.github.com"
-OWNER=${BP_FORKS_OWNER:-ford-op}  # where opendbc and bp-sunnypilot live (repository variable BP_FORKS_OWNER)
+OWNER=BluePilotDev  # where opendbc and bp-sunnypilot live
 # the clones have no submodules checked out: a fetch that recursed into a moved gitlink would fail
 git config --global fetch.recurseSubmodules false
 clone() {  # <repo> <branch> <dir>: history and trees only, no checkout, index at HEAD
@@ -69,27 +69,27 @@ wait_required() {  # <pr> <check>...: until every listed check has reported and 
   echo "required checks didn't finish in 50 minutes"; return 1
 }
 
-# 1. ford-op/opendbc: the library pointer, merged on green
+# 1. BluePilotDev/opendbc: the library pointer, merged on green
 clone opendbc bp-opendbc "$WORK/bg"
 PIN=$(git -C "$WORK/bg" rev-parse HEAD:opendbc/bluepilot_lateral)
 if ! git -C "$LIB" merge-base --is-ancestor "$PIN" "$SHA"; then
-  echo "$TAG (${SHA:0:8}) isn't ahead of ford-op/opendbc's pin ${PIN:0:8}: nothing to do"; exit 1
+  echo "$TAG (${SHA:0:8}) isn't ahead of BluePilotDev/opendbc's pin ${PIN:0:8}: nothing to do"; exit 1
 fi
 if [ "$PIN" = "$SHA" ]; then
-  echo "ford-op/opendbc already pins $TAG"
+  echo "BluePilotDev/opendbc already pins $TAG"
   BG=$(git -C "$WORK/bg" rev-parse HEAD)
 else
   BRANCH="bump/library-$TAG"
   bump "$WORK/bg" opendbc/bluepilot_lateral "$SHA" "$BRANCH" "bluepilot_lateral: bump to $TAG"
   PR=$(open_pr opendbc bp-opendbc "$BRANCH" "bluepilot_lateral: bump to $TAG" \
-"The library pointer moves to bluepilot-lateral [$TAG](https://github.com/BluePilotDev/bluepilot-lateral/releases/tag/$TAG) (${SHA:0:8}). Opened by the library's release job, which merges it once the required checks pass (ford-op/bg-opendbc#97).
+"The library pointer moves to bluepilot-lateral [$TAG](https://github.com/BluePilotDev/bluepilot-lateral/releases/tag/$TAG) (${SHA:0:8}). Opened by the library's release job, which merges it once the required checks pass (ford-op/z-bg-opendbc-legacy#97).
 
 ## Validation
 - [ ] CI \`./test.sh (Linux)\`
 - [ ] CI \`safety\`
 - [ ] CI \`bluepilot-safety\`
 - [ ] CI \`bluepilot-hooks\`")
-  echo "ford-op/opendbc: $PR"
+  echo "BluePilotDev/opendbc: $PR"
   wait_required "$PR" "${BG_REQUIRED[@]}"
   gh pr view "$PR" --json body -q .body | sed 's/^- \[ \] CI/- [x] CI/' > "$WORK/body.md"
   gh pr edit "$PR" --body-file "$WORK/body.md"
@@ -104,7 +104,7 @@ clone bp-sunnypilot bp-sunnypilot "$WORK/sp"
 OLD=$(git -C "$WORK/sp" rev-parse HEAD:opendbc_repo)
 if [ "$OLD" = "$BG" ]; then echo "bp-sunnypilot already at ${BG:0:8}"; exit 0; fi
 OLDLIB=$(git -C "$WORK/bg" rev-parse "$OLD:opendbc/bluepilot_lateral")
-changed() {  # what moved: ford-op/opendbc outside the library, then the library itself
+changed() {  # what moved: BluePilotDev/opendbc outside the library, then the library itself
   git -C "$WORK/bg" diff --name-only "$OLD" "$BG" -- . ':!opendbc/bluepilot_lateral'
   git -C "$LIB" diff --name-only "$OLDLIB" "$SHA" | sed 's|^|opendbc/bluepilot_lateral/|'
 }
@@ -117,11 +117,11 @@ LAT=$(grep -E '^opendbc/(bluepilot_lateral|car/ford|sunnypilot/car/ford)/.*\.py$
 # shellcheck disable=SC2016  # the backticks are Markdown, not expansions
 list() { if [ -n "$1" ]; then sed 's/^/  - `/; s/$/`/' <<<"$1"; else echo "  - none"; fi; }
 # No drive is asked for here: a change that needs one is driven before it merges into the library (or
-# into ford-op/opendbc), not when a pin moves to it. The lists say what the bump carries.
+# into BluePilotDev/opendbc), not when a pin moves to it. The lists say what the bump carries.
 BRANCH="opendbc/library-$TAG"
 bump "$WORK/sp" opendbc_repo "$BG" "$BRANCH" "opendbc_repo: bp-opendbc ${BG:0:8} (bluepilot-lateral $TAG)"
 PR=$(open_pr bp-sunnypilot bp-sunnypilot "$BRANCH" "opendbc_repo: bluepilot-lateral $TAG" \
-"\`opendbc_repo\` moves to ford-op/opendbc \`bp-opendbc\` ${BG:0:8}, which has bluepilot-lateral [$TAG](https://github.com/BluePilotDev/bluepilot-lateral/releases/tag/$TAG). Opened by the library's release job (ford-op/bg-opendbc#97), which merges it once the required checks pass unless Ford code changed outside the library (BluePilotDev/bluepilot-lateral#55); then it waits for a maintainer.
+"\`opendbc_repo\` moves to BluePilotDev/opendbc \`bp-opendbc\` ${BG:0:8}, which has bluepilot-lateral [$TAG](https://github.com/BluePilotDev/bluepilot-lateral/releases/tag/$TAG). Opened by the library's release job (ford-op/z-bg-opendbc-legacy#97), which merges it once the required checks pass unless Ford code changed outside the library (BluePilotDev/bluepilot-lateral#55); then it waits for a maintainer.
 
 - Ford code changed outside the library (from sunnypilot's opendbc or a hook change; any entry here holds the merge):
 $(list "$OUTSIDE")
@@ -130,7 +130,7 @@ $(list "$FW")
 - Lateral Python or Ford DBC changed (outside tests):
 $(list "$LAT")
 
-A pin bump takes no drive of its own: a change that needs one was driven before it merged into the library or ford-op/opendbc. This rides CI.
+A pin bump takes no drive of its own: a change that needs one was driven before it merged into the library or BluePilotDev/opendbc. This rides CI.
 
 ## Validation
 - [ ] CI \`build release\`
@@ -175,7 +175,7 @@ if [ -z "$OUTSIDE" ]; then
   gh pr edit "$PR" --body-file "$WORK/body.md"
   # only the commit this job pushed: a later push to the branch isn't what the path check saw
   gh pr merge "$PR" --squash --delete-branch --match-head-commit "$SP_HEAD" --subject "opendbc_repo: bluepilot-lateral $TAG" \
-    --body "opendbc_repo moves to ford-op/opendbc bp-opendbc ${BG:0:8} (bluepilot-lateral $TAG). No Ford change from outside the library; merged on green."
+    --body "opendbc_repo moves to BluePilotDev/opendbc bp-opendbc ${BG:0:8} (bluepilot-lateral $TAG). No Ford change from outside the library; merged on green."
   echo "bp-sunnypilot: merged $PR"
 else
   echo "bp-sunnypilot: $PR waits for a maintainer (Ford code changed outside the library: $(tr '\n' ' ' <<<"$OUTSIDE"))"
