@@ -68,7 +68,7 @@ _FORD_H = _source("safety/modes/ford.h")
 _TEST_FORD = _source("safety/tests/test_ford.py")
 _EPS_DIDS = {bytes(r.request[-1]) for r in FW_QUERY_CONFIG.requests if structs.CarParams.Ecu.eps in r.whitelist_ecus}
 
-# What BluePilot's Ford car code (ford-op/opendbc's bp-full) adds to its host and some tests here need. A host with the
+# What BluePilot's Ford car code (BluePilotDev/opendbc's bp-full) adds to its host and some tests here need. A host with the
 # hook patch alone (bp-opendbc, and the tree this repo's CI builds from it) has none of it: those tests skip there and run on bp-full.
 # tests/test_host_features.py fails a host that has only part of it, so a feature bp-full loses fails its tests instead
 # of skipping them.
@@ -97,7 +97,7 @@ FORD_CAR_CODE: dict[str, bool] = {
 
 def needs(feature: str):
   """Skips a test on a host without this part of BluePilot's Ford car code (FORD_CAR_CODE)."""
-  return unittest.skipUnless(FORD_CAR_CODE[feature], f"the host has no {feature} (BluePilot's Ford car code, ford-op/opendbc bp-full)")
+  return unittest.skipUnless(FORD_CAR_CODE[feature], f"the host has no {feature} (BluePilot's Ford car code, BluePilotDev/opendbc bp-full)")
 
 
 def init_car(CP, CP_X, params_dict: dict[str, Any]) -> None:
