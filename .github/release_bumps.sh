@@ -26,7 +26,7 @@ LIB=$(pwd)
 WORK=$(mktemp -d)
 git config --global user.name "bluepilot-sync[bot]"
 git config --global user.email "348581487+bluepilot-sync[bot]@users.noreply.github.com"
-OWNER=ford-op  # where opendbc and bp-sunnypilot live
+OWNER=${BP_FORKS_OWNER:-ford-op}  # where opendbc and bp-sunnypilot live (repository variable BP_FORKS_OWNER)
 # the clones have no submodules checked out: a fetch that recursed into a moved gitlink would fail
 git config --global fetch.recurseSubmodules false
 clone() {  # <repo> <branch> <dir>: history and trees only, no checkout, index at HEAD
