@@ -1182,6 +1182,18 @@ LIMIT_STATUS_ON_0X417 = (
   'M1MC-14D003-AC',
 )
 
+# Software levels Ford has replaced. They have no row and stay on the fallback; the reason, shown in Settings, says
+# what the owner can do: (strategy, calibration prefix, reason), the prefix "" for any other calibration or none.
+# The 2024 F-150's first level: Ford's update for it is the level the 2024-26 row is for, and its service message
+# (SSM 53105) names the trucks whose calibration is in this family. core/strategy.py match_strategy reads it first
+OLDER_SOFTWARE = "This steering software is older than Ford's current level"
+SERVICE_MESSAGE_53105 = ("Ford has a service message for wheel oscillation with lane centering on some 2024 F-150s (SSM 53105). " +
+                         "Ask a Ford dealer to update the power steering module")
+SUPERSEDED = (
+  ("RL34-14D003-AD", "RL34-14D004-E", SERVICE_MESSAGE_53105),
+  ("RL34-14D003-AD", "", OLDER_SOFTWARE),
+)
+
 # The panda's gain curves, by the index car init sends it (ModuleRow.panda_curve, 1-based), and each one's T when
 # its module starts: the lowest of its rows' t_start
 # the panda's gain curves, in order (curve number = position, starting at 1; append only:

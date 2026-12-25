@@ -1,0 +1,140 @@
+# Publishes BluePilot's database (core/database.py, HOSTS.md "The downloaded database") on the `database` branch,
+# which this workflow writes: one JSON file per bound count (v<format>/<count>.json), a SHA-256 beside each, and
+# history.json, every database hash published. Each run exports every main commit since the last publish that touched
+# the table or the export (.github/publish_database.sh); a database that is already the last published adds nothing.
+# The export is the library's own code (tests/test_database.py). It runs in `export`, with a read-only token; `publish`
+# runs no code of the repo's, only git on the exported tree, and pushes as the sync App: a ruleset lets nobody else
+# create, move or delete the `database` branch.
+name: publish database
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - core/module_tables.py
+      - core/database.py
+      - .github/publish_database.sh
+      - .github/workflows/publish-database.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:  # one publish at a time, in order: each adds to the history the last one wrote
+  group: publish-database
+  cancel-in-progress: false
+
+jobs:
+  export:
+    # main's reviewed table only: a manual run from another branch publishes nothing
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.export.outputs.changed }}
+      skipped: ${{ steps.export.outputs.skipped }}
+      tip: ${{ steps.export.outputs.tip }}
+      base: ${{ steps.export.outputs.base }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: main  # main's tip, never the run's own commit: a re-run of an old run exports nothing old
+        fetch-depth: 0  # every commit since the last publish
+        path: lib
+        persist-credentials: false
+    - name: Export every database on main since the last publish
+      id: export
+      run: |
+        set -euo pipefail
+        base=
+        if git -C lib ls-remote -q --exit-code origin refs/heads/database > /dev/null; then
+          git -C lib fetch -q origin database
+          base=$(git -C lib rev-parse FETCH_HEAD)
+          git -C lib worktree add -q --detach ../pub FETCH_HEAD
+        else
+          status=$?
+          [ "$status" -eq 2 ] || exit "$status"  # 2: no database branch yet, the first publish; else unreachable
+          mkdir pub
+        fi
+        status=0
+        lib/.github/publish_database.sh lib pub "$RUNNER_TEMP/skipped" || status=$?
+        if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
+          exit "$status"
+        fi
+        if [ ! -e pub/.git ] || [ -n "$(git -C pub status --porcelain)" ]; then changed=true; else changed=false; fi
+        rm -f pub/.git
+        {
+          echo "changed=$changed"
+          echo "skipped=$(if [ "$status" -eq 3 ]; then tr '\n' ' ' < "$RUNNER_TEMP/skipped"; fi)"
+          echo "tip=$(git -C lib rev-parse --short HEAD)"
+          echo "base=$base"
+        } >> "$GITHUB_OUTPUT"
+    - uses: actions/upload-artifact@v7
+      if: steps.export.outputs.changed == 'true'
+      with:
+        name: database
+        path: pub
+
+  publish:
+    needs: export
+    if: needs.export.outputs.changed == 'true'
+    environment: database-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        name: database
+        path: tree
+    - uses: actions/create-github-app-token@v2
+      id: app
+      with:
+        app-id: ${{ secrets.SYNC_APP_ID }}
+        private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
+        permission-contents: write  # this repo only, nothing but contents
+    - name: Commit the exported tree onto the database branch and push it
+      env:
+        GH_TOKEN: ${{ steps.app.outputs.token }}
+        REPO: https://github.com/${{ github.repository }}
+        TIP: ${{ needs.export.outputs.tip }}
+        BASE: ${{ needs.export.outputs.base }}
+      run: |
+        set -euo pipefail
+        auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+        git init -q pub
+        cd pub
+        # onto the branch exactly as export read it: a re-run of an old run's publish job stops here
+        if git -c http.extraheader="$auth" fetch -q --depth=1 "$REPO" database; then
+          if [ "$(git rev-parse FETCH_HEAD)" != "$BASE" ]; then
+            echo "::error::the database branch is at $(git rev-parse FETCH_HEAD), not '$BASE' as export read it: re-run the whole workflow"
+            exit 1
+          fi
+          git checkout -q -B database FETCH_HEAD
+          git rm -rq .
+        else  # the first publish
+          if [ -n "$BASE" ]; then
+            echo "::error::the database branch can't be fetched, though export read it at $BASE"
+            exit 1
+          fi
+          git checkout -q --orphan database
+        fi
+        cp -R ../tree/. .
+        git add -A
+        git -c user.name="bluepilot-sync[bot]" -c user.email="348581487+bluepilot-sync[bot]@users.noreply.github.com" \
+          commit -q -m "Database from main at $TIP"
+        git -c http.extraheader="$auth" push -q "$REPO" database
+        echo "published up to $TIP"
+
+  skipped:  # after the push: a skipped commit fails the run, naming it
+    needs: [export, publish]
+    if: ${{ !cancelled() && needs.export.outputs.skipped != '' }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+    - env:
+        SKIPPED: ${{ needs.export.outputs.skipped }}
+      run: |
+        echo "::error::the database was not exported at: $SKIPPED (builds cut from them never take a downloaded database)"
+        exit 1

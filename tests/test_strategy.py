@@ -485,30 +485,21 @@ class TestStrategyTable(unittest.TestCase):
         self.assertEqual(strategy.part_number(s.encode()), "")
 
   def test_rows_are_consistent(self):
-    seen = set()
+    from ..core.database import rows_problem
+    # what a downloaded database is held to as well: every row names a pair, each two part numbers ('*' only with a
+    # loan), no pair in two rows, no row for a replaced level, the side tables part numbers, ramp type, a limit's
+    # points, path angle on a full row, the fallback's ramp type on a row kept on the fallback (and the panda's tables)
+    self.assertEqual(rows_problem(M.ROWS), "")
     for row in strategy.STRATEGY_TABLE:
       with self.subTest(row=row.vehicle):
-        self.assertTrue(row.modules)
-        for s, d in row.modules:
-          self.assertNotIn((s, d), seen)
-          seen.add((s, d))
-          self.assertEqual(strategy.part_number(s.encode()), s)
-          if d != strategy.ANY_DATA_FILE:
-            self.assertEqual(strategy.part_number(d.encode()), d)
-          self.assertNotIn(s, strategy.SUPERSEDED)
-        self.assertTrue(row.ramp_type in range(4))
         self.assertTrue(row.precision in (0, 1))
         self.assertTrue(row.note)
-        if row.lat_accel_limit is not None:
-          self.assertEqual(len(row.lat_accel_limit.lat_accel), len(row.lat_accel_limit.speeds_kph))
         if row.preview is not None:
-          # a preview only on a row that was confirmed against the module itself
-          self.assertEqual(row.level, SupportLevel.full)
           self.assertGreater(row.curvature_rate, 0)
           self.assertGreater(row.path_angle_rate, 0)
           self.assertEqual((len(row.preview.d_low), len(row.preview.d_high)), (len(row.preview.speeds_kph),) * 2)
         if row.level == SupportLevel.fallback:
-          self.assertEqual((row.ramp_type, row.precision), (strategy.FALLBACK_RAMP_TYPE, strategy.FALLBACK_PRECISION))
+          self.assertEqual(row.precision, strategy.FALLBACK_PRECISION)
 
   def test_no_row_gain_is_above_the_pandas(self):
     """The panda bounds path angle with its module's own curve: no row's own gain may exceed it, at any speed, in
@@ -583,14 +574,13 @@ class TestStrategyTable(unittest.TestCase):
   def test_no_module_number_is_typed(self):
     """Every pair, table, rate and start time the library or the panda uses is an object of the database files
     (core/module_tables.py, safety/ford_gain_curves.h), read from each module's own calibration and the confirmed
-    results: the rows are the database rows, strategy.py types no data file and no strategy outside the
-    support row's superseded levels, and neither layer types a module's start time."""
+    results: the rows are the database rows, strategy.py types no data file and no strategy (the replaced
+    levels are module_tables.SUPERSEDED), and neither layer types a module's start time."""
     import pathlib
     import re
     lib = pathlib.Path(strategy.__file__).parent.parent
     src = (lib / "core" / "strategy.py").read_text()
-    superseded = src[src.index("SUPERSEDED:"):src.index("def _superseded_reason")]
-    code = "\n".join(line for line in src.replace(superseded, "").splitlines() if not line.lstrip().startswith("#"))
+    code = "\n".join(line for line in src.splitlines() if not line.lstrip().startswith("#"))
     self.assertEqual(re.findall(r"[A-Z0-9]{4}-14D00[0-9]-[A-Z]{2,3}", code), [])
     for path in ("core/limits.py", "safety/ford.h", "safety/lateral.h"):
       self.assertNotIn("PREVIEW_TIME_AT_START", (lib / path).read_text(), path)
@@ -913,3 +903,23 @@ class TestLastAnswer(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestHostNames(unittest.TestCase):
+  """The names hosts import from here keep their shape (BluePilot's settings screen reads SUPERSEDED, ANY_DATA_FILE and
+  the reasons; its firmware report compares its pattern with _PART_NUMBER's)."""
+
+  def test_superseded_is_the_builds_replaced_levels_as_before(self):
+    self.assertEqual(list(strategy.SUPERSEDED.items()), [
+      ("RL34-14D003-AD", {"RL34-14D004-E": strategy.SERVICE_MESSAGE_53105, "": strategy.OLDER_SOFTWARE}),
+    ])
+    self.assertEqual(list(strategy.SUPERSEDED["RL34-14D003-AD"]), ["RL34-14D004-E", ""])
+    self.assertEqual(strategy.OLDER_SOFTWARE, "This steering software is older than Ford's current level")
+    self.assertEqual(strategy.SERVICE_MESSAGE_53105, "Ford has a service message for wheel oscillation with lane centering on some " +
+                     "2024 F-150s (SSM 53105). Ask a Ford dealer to update the power steering module")
+
+  def test_the_other_names_hosts_read(self):
+    self.assertEqual(strategy.ANY_DATA_FILE, "*")
+    self.assertEqual(strategy._PART_NUMBER.pattern, rb"[A-HJ-NP-Z][0-9A-HJ-NP-Z]{3}-[0-9A-HJ-NP-Z]{5,6}-[A-HJ-NP-Z]{2,}")
+    m = strategy.StrategyMatch(PscmIdentity(), None, strategy.NO_ANSWER)  # positional, as before
+    self.assertEqual((m.identity, m.row, m.reason), (PscmIdentity(), None, strategy.NO_ANSWER))
