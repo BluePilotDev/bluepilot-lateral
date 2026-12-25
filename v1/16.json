@@ -1,0 +1,2915 @@
+{
+ "bounds": 16,
+ "commit": "cac5881c321242002bbb8645bfdb48475b9eac82",
+ "date": "2026-12-24T20:06:17-06:00",
+ "earlier": [],
+ "format": 1,
+ "hash": "8e02a5750c3d02e2b900b6cb29893029009f6ca87a8e71b8342a5c6dd28a0b77",
+ "limit_status_on_0x417": [
+  "L1MC-14D003-AL",
+  "M1MC-14D003-AC"
+ ],
+ "rows": [
+  {
+   "at_once": true,
+   "basis": "ML3V-BD with EDL, BDL, EAL and BGL: steering, limiter and start-up confirmed against the module; T max at start",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     2.5,
+     2.1999512,
+     2.0,
+     0.099853516
+    ],
+    "sources": [
+     {
+      "data_file": "ML34-14D007-EDL",
+      "sha256": "3cc28ac2cc31f34d559846b9996e6aa0fc33beba4e779ef4667f0f7ad76fe1c5",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-BDL",
+      "sha256": "bc57dd18f2086610b8bf60ac36b7cf386b839f2625eca55101322ccbc4a9fbab",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-EAL",
+      "sha256": "99f34157b13117ac11f2a3de3c010b35013bb78f8fd8d8f9d0beb69edbd29f8e",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-BGL",
+      "sha256": "7c4090bca1c7ee36361c5eb0903fc79e10becd0a8d1fab77ccdeab80745c8720",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-ECL",
+      "sha256": "e4fef4164ea75b77d2d3fe65587bf75484a17377108108541f201651d88dec39",
+      "strategy": "ML3V-14D003-BD"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "ML3V-14D003-BD",
+   "pairs": [
+    [
+     "ML3V-14D003-BD",
+     "ML34-14D007-EDL"
+    ],
+    [
+     "ML3V-14D003-BD",
+     "ML34-14D007-BDL"
+    ],
+    [
+     "ML3V-14D003-BD",
+     "ML34-14D007-EAL"
+    ],
+    [
+     "ML3V-14D003-BD",
+     "ML34-14D007-BGL"
+    ],
+    [
+     "ML3V-14D003-BD",
+     "ML34-14D007-ECL"
+    ]
+   ],
+   "panda_bound": 1,
+   "panda_curve": 1,
+   "panda_limit": 1,
+   "path_angle": true,
+   "path_angle_run": "whole steering step and the inactive frame confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     15.0,
+     15.0,
+     25.0,
+     41.666664,
+     55.555557,
+     72.22222,
+     88.888885,
+     122.22222
+    ],
+    "d_low": [
+     15.0,
+     15.0,
+     25.0,
+     41.666664,
+     50.0,
+     46.944443,
+     57.77778,
+     79.44444
+    ],
+    "k2": [
+     0.196,
+     0.098,
+     0.0653,
+     0.049,
+     0.0392,
+     0.0327,
+     0.028,
+     0.0245,
+     0.0196,
+     0.0131
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "ML34-14D007-EDL",
+      "sha256": "3cc28ac2cc31f34d559846b9996e6aa0fc33beba4e779ef4667f0f7ad76fe1c5",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-BDL",
+      "sha256": "bc57dd18f2086610b8bf60ac36b7cf386b839f2625eca55101322ccbc4a9fbab",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-EAL",
+      "sha256": "99f34157b13117ac11f2a3de3c010b35013bb78f8fd8d8f9d0beb69edbd29f8e",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-BGL",
+      "sha256": "7c4090bca1c7ee36361c5eb0903fc79e10becd0a8d1fab77ccdeab80745c8720",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-ECL",
+      "sha256": "e4fef4164ea75b77d2d3fe65587bf75484a17377108108541f201651d88dec39",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "RL38-14D007-DD",
+      "sha256": "65fc3b1e0ef9e614239fd0170152a751362e25f75e07cfd5902d76508afa975d",
+      "strategy": "RL38-14D003-AA"
+     },
+     {
+      "data_file": "RL38-14D007-AD",
+      "sha256": "1e71c0dbe9ce8ae8e1cf354518d78fd4ba960f5872ea51bac5ea6f8de23eca60",
+      "strategy": "RL38-14D003-AA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ],
+    "t_fall": -10.0,
+    "t_max": 2.0,
+    "t_min": 1.35,
+    "t_per_curvature": 1200.0,
+    "t_precision": 0.2,
+    "t_rise": 0.15
+   },
+   "ramp_type": 0,
+   "t_start": 2.0,
+   "vehicle": "F-150 2021-23"
+  },
+  {
+   "at_once": true,
+   "basis": "RL38-AA with DD and AD: steering and limiter confirmed against the module from start-up",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     2.5,
+     2.1999512,
+     2.0,
+     0.099853516
+    ],
+    "sources": [
+     {
+      "data_file": "RL38-14D007-DD",
+      "sha256": "65fc3b1e0ef9e614239fd0170152a751362e25f75e07cfd5902d76508afa975d",
+      "strategy": "RL38-14D003-AA"
+     },
+     {
+      "data_file": "RL38-14D007-AD",
+      "sha256": "1e71c0dbe9ce8ae8e1cf354518d78fd4ba960f5872ea51bac5ea6f8de23eca60",
+      "strategy": "RL38-14D003-AA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "RL38-14D003-AA",
+   "pairs": [
+    [
+     "RL38-14D003-AA",
+     "RL38-14D007-DD"
+    ],
+    [
+     "RL38-14D003-AA",
+     "RL38-14D007-AD"
+    ]
+   ],
+   "panda_bound": 1,
+   "panda_curve": 1,
+   "panda_limit": 1,
+   "path_angle": true,
+   "path_angle_run": "whole steering step from start-up and the inactive frame confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     15.0,
+     15.0,
+     25.0,
+     41.666664,
+     55.555557,
+     72.22222,
+     88.888885,
+     122.22222
+    ],
+    "d_low": [
+     15.0,
+     15.0,
+     25.0,
+     41.666664,
+     50.0,
+     46.944443,
+     57.77778,
+     79.44444
+    ],
+    "k2": [
+     0.196,
+     0.098,
+     0.0653,
+     0.049,
+     0.0392,
+     0.0327,
+     0.028,
+     0.0245,
+     0.0196,
+     0.0131
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "ML34-14D007-EDL",
+      "sha256": "3cc28ac2cc31f34d559846b9996e6aa0fc33beba4e779ef4667f0f7ad76fe1c5",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-BDL",
+      "sha256": "bc57dd18f2086610b8bf60ac36b7cf386b839f2625eca55101322ccbc4a9fbab",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-EAL",
+      "sha256": "99f34157b13117ac11f2a3de3c010b35013bb78f8fd8d8f9d0beb69edbd29f8e",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-BGL",
+      "sha256": "7c4090bca1c7ee36361c5eb0903fc79e10becd0a8d1fab77ccdeab80745c8720",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "ML34-14D007-ECL",
+      "sha256": "e4fef4164ea75b77d2d3fe65587bf75484a17377108108541f201651d88dec39",
+      "strategy": "ML3V-14D003-BD"
+     },
+     {
+      "data_file": "RL38-14D007-DD",
+      "sha256": "65fc3b1e0ef9e614239fd0170152a751362e25f75e07cfd5902d76508afa975d",
+      "strategy": "RL38-14D003-AA"
+     },
+     {
+      "data_file": "RL38-14D007-AD",
+      "sha256": "1e71c0dbe9ce8ae8e1cf354518d78fd4ba960f5872ea51bac5ea6f8de23eca60",
+      "strategy": "RL38-14D003-AA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ],
+    "t_fall": -10.0,
+    "t_max": 2.0,
+    "t_min": 1.35,
+    "t_per_curvature": 1200.0,
+    "t_precision": 0.2,
+    "t_rise": 0.15
+   },
+   "ramp_type": 0,
+   "t_start": 2.0,
+   "vehicle": "F-150 Lightning"
+  },
+  {
+   "at_once": false,
+   "basis": "RZ1C-AC with AAF and SZ1C-AE with AAG: steering confirmed against the module",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     2.0,
+     0.0
+    ],
+    "sources": [
+     {
+      "data_file": "RZ1C-14D007-AAF",
+      "sha256": "eeb27e0a2d07e4cd378904e93fe2993f771d5b93a90d75f787606f29ff6d85a8",
+      "strategy": "RZ1C-14D003-AC"
+     },
+     {
+      "data_file": "SZ1C-14D007-AAG",
+      "sha256": "ba51c07fe6e52725a5c5d50622de5d3fa642a80b2d488a6b443a66212b7d5fb7",
+      "strategy": "SZ1C-14D003-AE"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "RZ1C-14D003-AC, SZ1C-14D003-AE",
+   "pairs": [
+    [
+     "RZ1C-14D003-AC",
+     "RZ1C-14D007-AAF"
+    ],
+    [
+     "SZ1C-14D003-AE",
+     "SZ1C-14D007-AAG"
+    ]
+   ],
+   "panda_bound": 2,
+   "panda_curve": 0,
+   "panda_limit": 2,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "Bronco Sport 2025"
+  },
+  {
+   "at_once": false,
+   "basis": "PZ11-FC with EAD: steering confirmed against the module",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     1.1999512,
+     0.0
+    ],
+    "sources": [
+     {
+      "data_file": "PZ11-14D007-EAD",
+      "sha256": "eb9b3f5dff471d3391ded30c90b305eed80a17202f307039269a600912de3224",
+      "strategy": "PZ11-14D003-FC"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "PZ11-14D003-FC",
+   "pairs": [
+    [
+     "PZ11-14D003-FC",
+     "PZ11-14D007-EAD"
+    ]
+   ],
+   "panda_bound": 3,
+   "panda_curve": 0,
+   "panda_limit": 3,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "Escape 2025"
+  },
+  {
+   "at_once": false,
+   "basis": "SR3C-AA with AA and DA: steering and limiter confirmed against the module from start-up",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "curvature",
+   "limit": {
+    "lat_accel": [
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     2.5,
+     2.1999512,
+     2.0,
+     0.099853516
+    ],
+    "sources": [
+     {
+      "data_file": "SR3C-14D007-AA",
+      "sha256": "4c4f13acc2ab2e4939630fadedd6c31ca782d66c74ecc6482418575aff5633e6",
+      "strategy": "SR3C-14D003-AA"
+     },
+     {
+      "data_file": "SR3C-14D007-DA",
+      "sha256": "9a2756e94a17d880770a6192c5b1f5f155f20ab6a584862ca1340f74815dcf93",
+      "strategy": "SR3C-14D003-AA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "SR3C-14D003-AA",
+   "pairs": [
+    [
+     "SR3C-14D003-AA",
+     "SR3C-14D007-AA"
+    ],
+    [
+     "SR3C-14D003-AA",
+     "SR3C-14D007-DA"
+    ]
+   ],
+   "panda_bound": 4,
+   "panda_curve": 0,
+   "panda_limit": 1,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "Mustang 2025"
+  },
+  {
+   "at_once": false,
+   "basis": "SJ9C-AD with AAF, ABG and ADF; SJ9C-BA with CAA and CBA: steering confirmed against the module",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "curvature",
+   "limit": {
+    "lat_accel": [
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     2.0,
+     0.0
+    ],
+    "sources": [
+     {
+      "data_file": "SJ9C-14D007-AAF",
+      "sha256": "f452bc5d9e5b5a246b3d3e2d7f2c4618fd3d26199e0ea3c7f13d0162ce52f715",
+      "strategy": "SJ9C-14D003-AD"
+     },
+     {
+      "data_file": "SJ9C-14D007-ABG",
+      "sha256": "d4a25b145d976ef7c9123cb5467f3c3e3fa4b3094fb57363b769eff2fc630ff5",
+      "strategy": "SJ9C-14D003-AD"
+     },
+     {
+      "data_file": "SJ9C-14D007-ADF",
+      "sha256": "c580236f6a18ffe47731cec500215301539d643606e4593240df812ba8bde382",
+      "strategy": "SJ9C-14D003-AD"
+     },
+     {
+      "data_file": "SJ9C-14D007-CAA",
+      "sha256": "db2f89230266f831d8e3a1ad16ea50b5234ab62d9daff4d851526ce3836d3ef4",
+      "strategy": "SJ9C-14D003-BA"
+     },
+     {
+      "data_file": "SJ9C-14D007-CBA",
+      "sha256": "c99ad3ab179bd91497dfe2506dc50a8fb021a165a739e7ab297ce2cbdfa942cb",
+      "strategy": "SJ9C-14D003-BA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "SJ9C-14D003-AD, SJ9C-14D003-BA",
+   "pairs": [
+    [
+     "SJ9C-14D003-AD",
+     "SJ9C-14D007-AAF"
+    ],
+    [
+     "SJ9C-14D003-AD",
+     "SJ9C-14D007-ABG"
+    ],
+    [
+     "SJ9C-14D003-AD",
+     "SJ9C-14D007-ADF"
+    ],
+    [
+     "SJ9C-14D003-BA",
+     "SJ9C-14D007-CAA"
+    ],
+    [
+     "SJ9C-14D003-BA",
+     "SJ9C-14D007-CBA"
+    ]
+   ],
+   "panda_bound": 2,
+   "panda_curve": 0,
+   "panda_limit": 2,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "Mustang Mach-E 2025"
+  },
+  {
+   "at_once": false,
+   "basis": "LJ9C-FA with VDA, VBA and VAA: steering confirmed against the module; it steers as GA does",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "curvature",
+   "limit": {
+    "lat_accel": [
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     1.1999512,
+     0.0
+    ],
+    "sources": [
+     {
+      "data_file": "LJ9C-14D007-VDA",
+      "sha256": "55a922ef1689e71624de53ac69172a84bcbca841a95f1aeedc12563ce38c6676",
+      "strategy": "LJ9C-14D003-FA"
+     },
+     {
+      "data_file": "LJ9C-14D007-VBA",
+      "sha256": "6a48dbfdc9588f3aa6fb264df7aa6995ee639768a7f790e0a03a6629c6b9de4a",
+      "strategy": "LJ9C-14D003-FA"
+     },
+     {
+      "data_file": "LJ9C-14D007-VAA",
+      "sha256": "5aca134a80525999bf06631e3c0ef4f31ad04718c07d09449037dda9066cc1cb",
+      "strategy": "LJ9C-14D003-FA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "LJ9C-14D003-FA",
+   "pairs": [
+    [
+     "LJ9C-14D003-FA",
+     "LJ9C-14D007-VDA"
+    ],
+    [
+     "LJ9C-14D003-FA",
+     "LJ9C-14D007-VBA"
+    ],
+    [
+     "LJ9C-14D003-FA",
+     "LJ9C-14D007-VAA"
+    ]
+   ],
+   "panda_bound": 3,
+   "panda_curve": 0,
+   "panda_limit": 3,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "Mustang Mach-E 2023-24"
+  },
+  {
+   "at_once": false,
+   "basis": "M1MC-AC + MB5C-BD, P1MC-AA + PB5C-NB, L1MC-AL + LB5C-BM: whole steering step confirmed from start-up; L1MC-AL + MB5C-BA confirmed; T 0",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": null,
+   "note": "M1MC-14D003-AC, L1MC-14D003-AL, P1MC-14D003-AA",
+   "pairs": [
+    [
+     "M1MC-14D003-AC",
+     "MB5C-14D007-BD"
+    ],
+    [
+     "L1MC-14D003-AL",
+     "MB5C-14D007-BA"
+    ],
+    [
+     "P1MC-14D003-AA",
+     "PB5C-14D007-NB"
+    ],
+    [
+     "L1MC-14D003-AL",
+     "LB5C-14D007-BM"
+    ]
+   ],
+   "panda_bound": 5,
+   "panda_curve": 2,
+   "panda_limit": 4,
+   "path_angle": true,
+   "path_angle_run": "whole steering step and the inactive frame confirmed against the module on every pair",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     140.0,
+     140.0,
+     140.0,
+     140.0,
+     140.0,
+     140.0,
+     140.0,
+     140.0
+    ],
+    "d_low": [
+     85.0,
+     85.0,
+     85.0,
+     85.0,
+     85.0,
+     85.0,
+     85.0,
+     85.0
+    ],
+    "k2": [
+     0.4,
+     0.2,
+     0.1333,
+     0.1,
+     0.08,
+     0.0667,
+     0.0571,
+     0.05,
+     0.04,
+     0.0266
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "MB5C-14D007-BD",
+      "sha256": "c7ef593c414255a3fbaf496ae72bf1c9e722137e066c57afefe9a0b7265a23ad",
+      "strategy": "M1MC-14D003-AC"
+     },
+     {
+      "data_file": "MB5C-14D007-BA",
+      "sha256": "57b379e483f2896d3e78ff377063fffa63db290af2beaeea5f9d8a9fa49ca9c4",
+      "strategy": "L1MC-14D003-AL"
+     },
+     {
+      "data_file": "PB5C-14D007-NB",
+      "sha256": "a8e60e599ef6c72b2f5df540b1216260784b28c132e0096b75a7e54c09be9c2e",
+      "strategy": "P1MC-14D003-AA"
+     },
+     {
+      "data_file": "LB5C-14D007-BM",
+      "sha256": "c63ba3e954082f7b2fda03d1d6cd4bddb3ec5361247f8eb35f8842befaa31e58",
+      "strategy": "L1MC-14D003-AL"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     7.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     160.0,
+     200.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.0,
+    "t_per_curvature": 40.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 2,
+   "t_start": 0.0,
+   "vehicle": "Explorer 2020-24"
+  },
+  {
+   "at_once": false,
+   "basis": "NZ6C-AL with NZ6C-14D007-ABD: whole steering step confirmed against the module from power-up; T max from the first step",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     2.3000488,
+     2.3000488,
+     2.3000488,
+     2.3000488,
+     2.3000488,
+     2.3000488,
+     1.1999512,
+     0.8000488
+    ],
+    "sources": [
+     {
+      "data_file": "NZ6C-14D007-ABD",
+      "sha256": "1697d092d4a6da7bd261bd8295389b0d0dc590896c2b1f7784cb9bf7929d019b",
+      "strategy": "NZ6C-14D003-AL"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     7.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     160.0,
+     200.0
+    ]
+   },
+   "note": "NZ6C-14D003-AL",
+   "pairs": [
+    [
+     "NZ6C-14D003-AL",
+     "NZ6C-14D007-ABD"
+    ]
+   ],
+   "panda_bound": 6,
+   "panda_curve": 3,
+   "panda_limit": 5,
+   "path_angle": true,
+   "path_angle_run": "whole steering step from power-up and the inactive frame confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.01,
+    "d_high": [
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0
+    ],
+    "d_low": [
+     30.0,
+     30.0,
+     30.0,
+     30.0,
+     30.0,
+     30.0,
+     30.0,
+     30.0
+    ],
+    "k2": [
+     0.4,
+     0.2,
+     0.1333,
+     0.1,
+     0.08,
+     0.0667,
+     0.0571,
+     0.05,
+     0.04,
+     0.0267
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "NZ6C-14D007-ABD",
+      "sha256": "1697d092d4a6da7bd261bd8295389b0d0dc590896c2b1f7784cb9bf7929d019b",
+      "strategy": "NZ6C-14D003-AL"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     7.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     160.0,
+     200.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.5,
+    "t_per_curvature": 1200.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 2,
+   "t_start": 5.0,
+   "vehicle": "Maverick 2022-24"
+  },
+  {
+   "at_once": false,
+   "basis": "LX6C-AL with CAH: whole steering step confirmed against the module from power-up",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": null,
+   "note": "LX6C-14D003-AL",
+   "pairs": [
+    [
+     "LX6C-14D003-AL",
+     "LX6C-14D007-CAH"
+    ]
+   ],
+   "panda_bound": 7,
+   "panda_curve": 4,
+   "panda_limit": 4,
+   "path_angle": true,
+   "path_angle_run": "whole steering step from power-up and the inactive frame confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0
+    ],
+    "d_low": [
+     30.0,
+     30.0,
+     30.0,
+     30.0,
+     30.0,
+     30.0,
+     30.0,
+     30.0
+    ],
+    "k2": [
+     0.4,
+     0.2,
+     0.1333,
+     0.1,
+     0.08,
+     0.0667,
+     0.0571,
+     0.05,
+     0.04,
+     0.0266
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "LX6C-14D007-CAH",
+      "sha256": "d79b8c8046a5d67ae734a065b098f629f9530636566a6eca4c6e30adfc4a3553",
+      "strategy": "LX6C-14D003-AL"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     7.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     160.0,
+     200.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.5,
+    "t_per_curvature": 1850.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 2,
+   "t_start": 5.0,
+   "vehicle": "Corsair, Escape and Bronco Sport 2020-22"
+  },
+  {
+   "at_once": false,
+   "basis": "ML3V-BA with BDE: steering and limiter confirmed against the module from start-up",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": null,
+   "note": "ML3V-14D003-BA",
+   "pairs": [
+    [
+     "ML3V-14D003-BA",
+     "ML34-14D007-BDE"
+    ]
+   ],
+   "panda_bound": 8,
+   "panda_curve": 5,
+   "panda_limit": 4,
+   "path_angle": true,
+   "path_angle_run": "whole steering step from start-up and the inactive frame confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     130.0,
+     130.0,
+     130.0,
+     130.0,
+     130.0,
+     130.0,
+     154.074,
+     172.5926
+    ],
+    "d_low": [
+     45.0,
+     45.0,
+     45.0,
+     49.85,
+     80.1515,
+     93.1481,
+     95.0,
+     95.0
+    ],
+    "k2": [
+     0.4,
+     0.2,
+     0.1333,
+     0.1,
+     0.08,
+     0.0667,
+     0.0571,
+     0.05,
+     0.04,
+     0.0266
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "ML34-14D007-BDE",
+      "sha256": "ab4c3ce587a94e699d1eb17df572aff966a8c3d00f290f29d92b201fd13c8d3a",
+      "strategy": "ML3V-14D003-BA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     7.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     160.0,
+     200.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.0,
+    "t_per_curvature": 850.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 3,
+   "t_start": 5.0,
+   "vehicle": "F-150 2021-23, level BA"
+  },
+  {
+   "at_once": true,
+   "basis": "RB3C-AA with ECC and EEC: steering confirmed against the module from start-up; no control 9.0 s after start-up; mode-1 limiter over 2.7 m/s^2",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     2.6999512,
+     2.6999512,
+     2.6999512,
+     2.6999512,
+     2.6999512,
+     2.6999512,
+     2.6999512,
+     2.6999512
+    ],
+    "sources": [
+     {
+      "data_file": "RB3C-14D007-ECC",
+      "sha256": "d03fcf939074f3ce1bd49541d7a2e9412c217fe9f2e38277618452da1ca5229c",
+      "strategy": "RB3C-14D003-AA"
+     },
+     {
+      "data_file": "RB3C-14D007-EEC",
+      "sha256": "8f49c72374d5612015404235f70fc0e4d899398dba19ebb01ea826c6fd38fde3",
+      "strategy": "RB3C-14D003-AA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     200.0
+    ]
+   },
+   "note": "RB3C-14D003-AA",
+   "pairs": [
+    [
+     "RB3C-14D003-AA",
+     "RB3C-14D007-ECC"
+    ],
+    [
+     "RB3C-14D003-AA",
+     "RB3C-14D007-EEC"
+    ]
+   ],
+   "panda_bound": 9,
+   "panda_curve": 6,
+   "panda_limit": 6,
+   "path_angle": true,
+   "path_angle_run": "whole steering step from start-up and the inactive frame confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     40.0,
+     45.0,
+     55.0,
+     95.0,
+     118.0,
+     128.0,
+     140.0,
+     150.0
+    ],
+    "d_low": [
+     25.0,
+     30.0,
+     40.0,
+     70.0,
+     82.5,
+     87.5,
+     90.0,
+     95.0
+    ],
+    "k2": [
+     0.4,
+     0.2,
+     0.1333,
+     0.1,
+     0.08,
+     0.0667,
+     0.0571,
+     0.05,
+     0.04,
+     0.0266
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "RB3C-14D007-ECC",
+      "sha256": "d03fcf939074f3ce1bd49541d7a2e9412c217fe9f2e38277618452da1ca5229c",
+      "strategy": "RB3C-14D003-AA"
+     },
+     {
+      "data_file": "RB3C-14D007-EEC",
+      "sha256": "8f49c72374d5612015404235f70fc0e4d899398dba19ebb01ea826c6fd38fde3",
+      "strategy": "RB3C-14D003-AA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     200.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.0,
+    "t_per_curvature": 900.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 2,
+   "t_start": 5.0,
+   "vehicle": "Ranger 2024-25"
+  },
+  {
+   "at_once": false,
+   "basis": "PR3C-AD with BF and EF: steering confirmed against the module from start-up; mode-1 limiter over 2.0 m/s^2",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     2.0,
+     2.0,
+     2.0,
+     2.0,
+     2.0,
+     2.0,
+     1.6999512,
+     0.010009766
+    ],
+    "sources": [
+     {
+      "data_file": "PR3C-14D007-BF",
+      "sha256": "ab6d1239389cae8bbecbdef1f275cd958247638c4b7f7a0ad6c5b5df8b23d5eb",
+      "strategy": "PR3C-14D003-AD"
+     },
+     {
+      "data_file": "PR3C-14D007-EF",
+      "sha256": "4fa87449589a5a7bf299ad716d13ec4e056a9c09930f5c4a63385cbacd60d0fe",
+      "strategy": "PR3C-14D003-AD"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     7.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "PR3C-14D003-AD",
+   "pairs": [
+    [
+     "PR3C-14D003-AD",
+     "PR3C-14D007-BF"
+    ],
+    [
+     "PR3C-14D003-AD",
+     "PR3C-14D007-EF"
+    ]
+   ],
+   "panda_bound": 10,
+   "panda_curve": 7,
+   "panda_limit": 7,
+   "path_angle": true,
+   "path_angle_run": "whole steering step from start-up and the inactive frame confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     5.0,
+     40.0,
+     40.0,
+     40.0,
+     83.333336,
+     138.88889,
+     180.55556,
+     222.22223
+    ],
+    "d_low": [
+     17.5,
+     17.5,
+     25.0,
+     50.0,
+     83.333336,
+     108.333336,
+     133.33333,
+     166.66667
+    ],
+    "k2": [
+     0.4,
+     0.2,
+     0.1333,
+     0.1,
+     0.08,
+     0.0667,
+     0.0571,
+     0.05,
+     0.04,
+     0.0266
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "PR3C-14D007-BF",
+      "sha256": "ab6d1239389cae8bbecbdef1f275cd958247638c4b7f7a0ad6c5b5df8b23d5eb",
+      "strategy": "PR3C-14D003-AD"
+     },
+     {
+      "data_file": "PR3C-14D007-EF",
+      "sha256": "4fa87449589a5a7bf299ad716d13ec4e056a9c09930f5c4a63385cbacd60d0fe",
+      "strategy": "PR3C-14D003-AD"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     200.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.0,
+    "t_per_curvature": 1750.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 2,
+   "t_start": 5.0,
+   "vehicle": "Mustang 2024"
+  },
+  {
+   "at_once": false,
+   "basis": "LJ9C-GA and -HA: start-up, steering and limiter confirmed against the module; path angle on all four pairs",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     1.1999512,
+     0.0
+    ],
+    "sources": [
+     {
+      "data_file": "LJ9C-14D007-ANA",
+      "sha256": "8a146a429e0779b9d1edd91127d37c037f03c6a5e33d356fb9bf4a207b6e55da",
+      "strategy": "LJ9C-14D003-GA"
+     },
+     {
+      "data_file": "LJ9C-14D007-AMA",
+      "sha256": "abe5d97cb356e99ed38c54403fc3cc589164209e6e6080d5ddd9e7f869afb03f",
+      "strategy": "LJ9C-14D003-GA"
+     },
+     {
+      "data_file": "LJ9C-14D007-ARA",
+      "sha256": "3c259d8e9988391c18ecda40bdff26043433dea9e3cd4736ab99ee479a56719a",
+      "strategy": "LJ9C-14D003-GA"
+     },
+     {
+      "data_file": "LJ9C-14D007-KNB",
+      "sha256": "44bbe51602f7bd647e14bc31abb7404736b360d7c0152d9a76ea2680dea1d6f6",
+      "strategy": "LJ9C-14D003-HA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "LJ9C-14D003-GA, LJ9C-14D003-HA",
+   "pairs": [
+    [
+     "LJ9C-14D003-GA",
+     "LJ9C-14D007-ANA"
+    ],
+    [
+     "LJ9C-14D003-GA",
+     "LJ9C-14D007-AMA"
+    ],
+    [
+     "LJ9C-14D003-GA",
+     "LJ9C-14D007-ARA"
+    ],
+    [
+     "LJ9C-14D003-HA",
+     "LJ9C-14D007-KNB"
+    ]
+   ],
+   "panda_bound": 11,
+   "panda_curve": 8,
+   "panda_limit": 3,
+   "path_angle": true,
+   "path_angle_run": "whole steering step, its preview, large errors and the inactive frame confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0
+    ],
+    "d_low": [
+     30.0,
+     30.0,
+     30.0,
+     30.0,
+     60.0,
+     60.0,
+     60.0,
+     60.0
+    ],
+    "k2": [
+     0.4,
+     0.2,
+     0.1333,
+     0.1,
+     0.08,
+     0.0667,
+     0.0571,
+     0.05,
+     0.04,
+     0.0266
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "LJ9C-14D007-ANA",
+      "sha256": "8a146a429e0779b9d1edd91127d37c037f03c6a5e33d356fb9bf4a207b6e55da",
+      "strategy": "LJ9C-14D003-GA"
+     },
+     {
+      "data_file": "LJ9C-14D007-AMA",
+      "sha256": "abe5d97cb356e99ed38c54403fc3cc589164209e6e6080d5ddd9e7f869afb03f",
+      "strategy": "LJ9C-14D003-GA"
+     },
+     {
+      "data_file": "LJ9C-14D007-ARA",
+      "sha256": "3c259d8e9988391c18ecda40bdff26043433dea9e3cd4736ab99ee479a56719a",
+      "strategy": "LJ9C-14D003-GA"
+     },
+     {
+      "data_file": "LJ9C-14D007-KNB",
+      "sha256": "44bbe51602f7bd647e14bc31abb7404736b360d7c0152d9a76ea2680dea1d6f6",
+      "strategy": "LJ9C-14D003-HA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.5,
+    "t_per_curvature": 250.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 0,
+   "t_start": 3.5,
+   "vehicle": "Mustang Mach-E 2021-22"
+  },
+  {
+   "at_once": false,
+   "basis": "RL14-AC with ECD, BCD, CCD, EBD, BCA: steering, limiter and how it takes 0x3D6 confirmed against the module; BAD, EFD, EAD, EED, BDA as ECD",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     2.5,
+     2.1999512,
+     2.0,
+     0.099853516
+    ],
+    "sources": [
+     {
+      "data_file": "SL34-14D007-ECD",
+      "sha256": "af777e584c02afb9fd7bb13288dc6e5410c60473d35b6daa21f031b3c9716e1a",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-BCD",
+      "sha256": "1b12d1ee3f26a941b513248fc3605e6a8d05be145f6a99930435f15cc1489e3a",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-CCD",
+      "sha256": "1baf2c4a0c1db45ec4363239caf7fe5337bd85b2b5e32e7648fe0bdb1944751d",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-EBD",
+      "sha256": "49d21af5c6f37a83d4d139cdd6df3bf787ce618bc8110ad1f46b1b4fb8d6da37",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-BAD",
+      "sha256": "2bce503e5187707d65e2476fa79d00fcdbe856e9a95f8c2c8258c170b0beb267",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-EFD",
+      "sha256": "e3fa00384b8fc958586199364f81c135d38c10568e5aecab2fe140bd2c067f3a",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-EAD",
+      "sha256": "d4d0c531cc6f2f354f432d21436501c41e7075f6950fd1172c2cec7dcabc621f",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-EED",
+      "sha256": "33393ff455d4ad97631170192c4b724ef2bd4b914fe2a95e024e9ce7cadf609d",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "TL34-14D007-BCA",
+      "sha256": "9977f9b3a8ca9688a10daf1d8e646d38c9ccfdf6a63e6ebe5f43d796ac2ebfca",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "TL34-14D007-BDA",
+      "sha256": "327a7de2ef06b7e62950e73bba7b51d87c2e23fcc51574d88770021d5e589be8",
+      "strategy": "RL14-14D003-AC"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "RL14-14D003-AC",
+   "pairs": [
+    [
+     "RL14-14D003-AC",
+     "SL34-14D007-ECD"
+    ],
+    [
+     "RL14-14D003-AC",
+     "SL34-14D007-BCD"
+    ],
+    [
+     "RL14-14D003-AC",
+     "SL34-14D007-CCD"
+    ],
+    [
+     "RL14-14D003-AC",
+     "SL34-14D007-EBD"
+    ],
+    [
+     "RL14-14D003-AC",
+     "SL34-14D007-BAD"
+    ],
+    [
+     "RL14-14D003-AC",
+     "SL34-14D007-EFD"
+    ],
+    [
+     "RL14-14D003-AC",
+     "SL34-14D007-EAD"
+    ],
+    [
+     "RL14-14D003-AC",
+     "SL34-14D007-EED"
+    ],
+    [
+     "RL14-14D003-AC",
+     "TL34-14D007-BCA"
+    ],
+    [
+     "RL14-14D003-AC",
+     "TL34-14D007-BDA"
+    ]
+   ],
+   "panda_bound": 12,
+   "panda_curve": 9,
+   "panda_limit": 1,
+   "path_angle": true,
+   "path_angle_run": "whole steering step, the inactive frame, start-up and how it takes 0x3D6 confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     25.0,
+     28.0,
+     30.0,
+     48.0,
+     83.333336,
+     108.333336,
+     133.33333,
+     183.33333
+    ],
+    "d_low": [
+     25.0,
+     18.0,
+     16.666666,
+     33.333332,
+     50.0,
+     46.944443,
+     57.77778,
+     79.44444
+    ],
+    "k2": [
+     0.20383999,
+     0.101919994,
+     0.067912,
+     0.050959997,
+     0.040767998,
+     0.034007996,
+     0.029120002,
+     0.025479998,
+     0.020383999,
+     0.013623999
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "SL34-14D007-ECD",
+      "sha256": "af777e584c02afb9fd7bb13288dc6e5410c60473d35b6daa21f031b3c9716e1a",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-BCD",
+      "sha256": "1b12d1ee3f26a941b513248fc3605e6a8d05be145f6a99930435f15cc1489e3a",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-CCD",
+      "sha256": "1baf2c4a0c1db45ec4363239caf7fe5337bd85b2b5e32e7648fe0bdb1944751d",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-EBD",
+      "sha256": "49d21af5c6f37a83d4d139cdd6df3bf787ce618bc8110ad1f46b1b4fb8d6da37",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-BAD",
+      "sha256": "2bce503e5187707d65e2476fa79d00fcdbe856e9a95f8c2c8258c170b0beb267",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-EFD",
+      "sha256": "e3fa00384b8fc958586199364f81c135d38c10568e5aecab2fe140bd2c067f3a",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-EAD",
+      "sha256": "d4d0c531cc6f2f354f432d21436501c41e7075f6950fd1172c2cec7dcabc621f",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "SL34-14D007-EED",
+      "sha256": "33393ff455d4ad97631170192c4b724ef2bd4b914fe2a95e024e9ce7cadf609d",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "TL34-14D007-BCA",
+      "sha256": "9977f9b3a8ca9688a10daf1d8e646d38c9ccfdf6a63e6ebe5f43d796ac2ebfca",
+      "strategy": "RL14-14D003-AC"
+     },
+     {
+      "data_file": "TL34-14D007-BDA",
+      "sha256": "327a7de2ef06b7e62950e73bba7b51d87c2e23fcc51574d88770021d5e589be8",
+      "strategy": "RL14-14D003-AC"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ],
+    "t_fall": -10.0,
+    "t_max": 2.1,
+    "t_min": 1.35,
+    "t_per_curvature": 1200.0,
+    "t_precision": 0.0,
+    "t_rise": 0.15
+   },
+   "ramp_type": 0,
+   "t_start": 2.1,
+   "vehicle": "F-150 2024-26"
+  },
+  {
+   "at_once": false,
+   "basis": "KK21-AM with LK41-AH, confirmed against the module from power-up: it takes no lane-centering request at all",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "not_supported",
+   "limit": null,
+   "note": "KK21-14D003-AM",
+   "pairs": [
+    [
+     "KK21-14D003-AM",
+     "LK41-14D007-AH"
+    ],
+    [
+     "KK21-14D003-AM",
+     "NK41-14D007-BC"
+    ]
+   ],
+   "panda_bound": 0,
+   "panda_curve": 0,
+   "panda_limit": 0,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "Transit and E-Transit 2024"
+  },
+  {
+   "at_once": false,
+   "basis": "its strategy, SZ1C-14D003-AE, is on the Bronco Sport 2025 row, with AAG; its own data files are not held",
+   "evidence": "read",
+   "lent": "",
+   "level": "fallback",
+   "limit": null,
+   "note": "SZ1C-14D003-AE",
+   "pairs": [
+    [
+     "SZ1C-14D003-AE",
+     "SZ1C-14D007-AAD"
+    ],
+    [
+     "SZ1C-14D003-AE",
+     "SZ1C-14D007-AAE"
+    ],
+    [
+     "SZ1C-14D003-AE",
+     "SZ1C-14D007-ABE"
+    ]
+   ],
+   "panda_bound": 0,
+   "panda_curve": 0,
+   "panda_limit": 0,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "Maverick 2025"
+  },
+  {
+   "at_once": false,
+   "basis": "PC3C-BG with DH: start-up, path following, rates, torque and mode changes confirmed against the module",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "fallback",
+   "limit": null,
+   "note": "PC3C-14D003-BG",
+   "pairs": [
+    [
+     "PC3C-14D003-BG",
+     "PC3C-14D007-DH"
+    ]
+   ],
+   "panda_bound": 0,
+   "panda_curve": 0,
+   "panda_limit": 0,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "Super Duty 2023"
+  },
+  {
+   "at_once": false,
+   "basis": "PC3C-BH with UD: it steers as BG does, confirmed against the module",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": null,
+   "note": "PC3C-14D003-BH",
+   "pairs": [
+    [
+     "PC3C-14D003-BH",
+     "PC3C-14D007-UD"
+    ]
+   ],
+   "panda_bound": 16,
+   "panda_curve": 12,
+   "panda_limit": 4,
+   "path_angle": true,
+   "path_angle_run": "path law, K2, rates, start-up and release confirmed against the module; driven on a 2026 Super Duty",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     120.0,
+     130.0,
+     140.0,
+     150.0,
+     160.0,
+     190.0,
+     200.0,
+     220.0
+    ],
+    "d_low": [
+     33.0,
+     33.0,
+     66.0,
+     66.666664,
+     111.111115,
+     144.44444,
+     177.77777,
+     222.22223
+    ],
+    "k2": [
+     0.4409,
+     0.2205,
+     0.147,
+     0.1102,
+     0.0882,
+     0.0735,
+     0.063,
+     0.0551,
+     0.0441,
+     0.0294
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "PC3C-14D007-UD",
+      "sha256": "8076a9a5192e539ea8e58fa1479fdcfd5d915c0b6f2f796a90356c2c1d4e3169",
+      "strategy": "PC3C-14D003-BH"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     200.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.0,
+    "t_per_curvature": 100.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 0,
+   "t_start": 3.0,
+   "vehicle": "Super Duty 2025-26"
+  },
+  {
+   "at_once": false,
+   "basis": "M1MC-AC + CD + MC5C-AD, -CC, -CD, -DD; P1MC-AA + CA + PC5C-AB, -CB: whole steering step confirmed against the module; T 0; T per curvature 20",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": null,
+   "note": "M1MC-14D003-AC, P1MC-14D003-AA",
+   "pairs": [
+    [
+     "M1MC-14D003-AC",
+     "MC5C-14D007-AD"
+    ],
+    [
+     "M1MC-14D003-AC",
+     "MC5C-14D007-CC"
+    ],
+    [
+     "M1MC-14D003-AC",
+     "MC5C-14D007-CD"
+    ],
+    [
+     "M1MC-14D003-AC",
+     "MC5C-14D007-DD"
+    ],
+    [
+     "P1MC-14D003-AA",
+     "PC5C-14D007-AB"
+    ],
+    [
+     "P1MC-14D003-AA",
+     "PC5C-14D007-CB"
+    ]
+   ],
+   "panda_bound": 5,
+   "panda_curve": 2,
+   "panda_limit": 4,
+   "path_angle": true,
+   "path_angle_run": "whole steering step, the inactive frame, the first frame after it and the release confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     140.0,
+     140.0,
+     140.0,
+     140.0,
+     140.0,
+     140.0,
+     140.0,
+     140.0
+    ],
+    "d_low": [
+     85.0,
+     85.0,
+     85.0,
+     85.0,
+     85.0,
+     85.0,
+     85.0,
+     85.0
+    ],
+    "k2": [
+     0.4,
+     0.2,
+     0.1333,
+     0.1,
+     0.08,
+     0.0667,
+     0.0571,
+     0.05,
+     0.04,
+     0.0266
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "MC5C-14D007-AD",
+      "sha256": "90f19747b12933455617b0713a2108758f40bbef320771b05d5d7c5880633d5d",
+      "strategy": "M1MC-14D003-AC"
+     },
+     {
+      "data_file": "MC5C-14D007-CC",
+      "sha256": "e53a7388612082cacd54229839ce2e3f2aa467cf41f474268553b009627d606e",
+      "strategy": "M1MC-14D003-AC"
+     },
+     {
+      "data_file": "MC5C-14D007-CD",
+      "sha256": "e53a7388612082cacd54229839ce2e3f2aa467cf41f474268553b009627d606e",
+      "strategy": "M1MC-14D003-AC"
+     },
+     {
+      "data_file": "MC5C-14D007-DD",
+      "sha256": "a1d7cbf4520c5eb848103593dc80f346b8a84605e6093172e9227a0cad5e23e4",
+      "strategy": "M1MC-14D003-AC"
+     },
+     {
+      "data_file": "PC5C-14D007-AB",
+      "sha256": "4e2c26480c28dd1648a07b9c87af552d64259be790770f8fb5dfda9006ee2718",
+      "strategy": "P1MC-14D003-AA"
+     },
+     {
+      "data_file": "PC5C-14D007-CB",
+      "sha256": "9494d8973376b663994458facf417d3fb2d63fb6507ae7acd000e9469c103649",
+      "strategy": "P1MC-14D003-AA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     7.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     160.0,
+     200.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.0,
+    "t_per_curvature": 20.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 2,
+   "t_start": 0.0,
+   "vehicle": "Aviator 2020-24"
+  },
+  {
+   "at_once": false,
+   "basis": "V1MC-AA with GAA: whole steering step engaged and how it takes the 16-byte frame confirmed against the module; ABB, CBB, CCB and FAB equal",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "curvature",
+   "limit": {
+    "lat_accel": [
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     2.5,
+     2.1999512,
+     2.0,
+     0.099975586
+    ],
+    "sources": [
+     {
+      "data_file": "V1MC-14D007-GAA",
+      "sha256": "fbd97b8eb2de44c7f2f3917100f26c687fd23303636ba0e329d4cc2ddd7ebc77",
+      "strategy": "V1MC-14D003-AA"
+     },
+     {
+      "data_file": "V1MC-14D007-ABB",
+      "sha256": "1937f0bbb64c0d275955f91b519a88d5eaab655fc71b21096ee38cc5fafe17f3",
+      "strategy": "V1MC-14D003-AA"
+     },
+     {
+      "data_file": "V1MC-14D007-CBB",
+      "sha256": "f04e1c6da262a7cbe03a69b191f7bbebda404a403c23977eed449b7307038e5b",
+      "strategy": "V1MC-14D003-AA"
+     },
+     {
+      "data_file": "V1MC-14D007-CCB",
+      "sha256": "ccbed7c9ae3d3204945521d49d8eef6715b0cd4b6798b12f378e089843277141",
+      "strategy": "V1MC-14D003-AA"
+     },
+     {
+      "data_file": "V1MC-14D007-FAB",
+      "sha256": "9a23505885415e5e32ac012ef718f20e47f74a78b838e9f79ba748f940914417",
+      "strategy": "V1MC-14D003-AA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "V1MC-14D003-AA",
+   "pairs": [
+    [
+     "V1MC-14D003-AA",
+     "V1MC-14D007-GAA"
+    ],
+    [
+     "V1MC-14D003-AA",
+     "V1MC-14D007-ABB"
+    ],
+    [
+     "V1MC-14D003-AA",
+     "V1MC-14D007-CBB"
+    ],
+    [
+     "V1MC-14D003-AA",
+     "V1MC-14D007-CCB"
+    ],
+    [
+     "V1MC-14D003-AA",
+     "V1MC-14D007-FAB"
+    ]
+   ],
+   "panda_bound": 13,
+   "panda_curve": 0,
+   "panda_limit": 8,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "Explorer 2025"
+  },
+  {
+   "at_once": false,
+   "basis": "R1MC-AH with T1MC-ABC and FAB: whole steering step engaged and how it takes the 16-byte frame confirmed against the module",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "curvature",
+   "limit": {
+    "lat_accel": [
+     3.0,
+     3.0,
+     3.0,
+     3.0,
+     2.5,
+     2.1999512,
+     2.0,
+     0.099975586
+    ],
+    "sources": [
+     {
+      "data_file": "T1MC-14D007-ABC",
+      "sha256": "f9e2b43497658198d7551a972527697911c94879316009f57d2556d1c172739f",
+      "strategy": "R1MC-14D003-AH"
+     },
+     {
+      "data_file": "T1MC-14D007-FAB",
+      "sha256": "b3bc98affb06ba966ee8a1791e7231571e1cdaa47e34b83e260684665b0c8f39",
+      "strategy": "R1MC-14D003-AH"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "R1MC-14D003-AH",
+   "pairs": [
+    [
+     "R1MC-14D003-AH",
+     "T1MC-14D007-ABC"
+    ],
+    [
+     "R1MC-14D003-AH",
+     "T1MC-14D007-FAB"
+    ]
+   ],
+   "panda_bound": 13,
+   "panda_curve": 0,
+   "panda_limit": 8,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "Explorer 2026"
+  },
+  {
+   "at_once": false,
+   "basis": "ML34-14D007-BDH not held: every row number is in it, so the row is the fallback",
+   "evidence": "unread",
+   "lent": "",
+   "level": "fallback",
+   "limit": null,
+   "note": "ML3V-14D003-BC",
+   "pairs": [
+    [
+     "ML3V-14D003-BC",
+     "ML34-14D007-BDH"
+    ]
+   ],
+   "panda_bound": 0,
+   "panda_curve": 0,
+   "panda_limit": 0,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "F-150 2021-23, level BC (BDH)"
+  },
+  {
+   "at_once": false,
+   "basis": "ML34-14D007-BKH not held: every row number is in it, so the row is the fallback",
+   "evidence": "unread",
+   "lent": "",
+   "level": "fallback",
+   "limit": null,
+   "note": "ML3V-14D003-BC",
+   "pairs": [
+    [
+     "ML3V-14D003-BC",
+     "ML34-14D007-BKH"
+    ]
+   ],
+   "panda_bound": 0,
+   "panda_curve": 0,
+   "panda_limit": 0,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "F-150 2021-23, level BC (BKH)"
+  },
+  {
+   "at_once": false,
+   "basis": "ML34-14D007-EAH not held: every row number is in it, so the row is the fallback",
+   "evidence": "unread",
+   "lent": "",
+   "level": "fallback",
+   "limit": null,
+   "note": "ML3V-14D003-BC",
+   "pairs": [
+    [
+     "ML3V-14D003-BC",
+     "ML34-14D007-EAH"
+    ]
+   ],
+   "panda_bound": 0,
+   "panda_curve": 0,
+   "panda_limit": 0,
+   "path_angle": false,
+   "path_angle_run": "",
+   "preview": null,
+   "ramp_type": 0,
+   "t_start": null,
+   "vehicle": "F-150 2021-23, level BC (EAH)"
+  },
+  {
+   "at_once": false,
+   "basis": "BC + PL3V-AA with CB: steering and limiter confirmed against the module from start-up",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": null,
+   "note": "ML3V-14D003-BC",
+   "pairs": [
+    [
+     "ML3V-14D003-BC",
+     "PL3V-14D007-CB"
+    ]
+   ],
+   "panda_bound": 14,
+   "panda_curve": 10,
+   "panda_limit": 4,
+   "path_angle": true,
+   "path_angle_run": "whole steering step and the inactive frame confirmed against the module on CB",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     0.0,
+     7.77,
+     20.0,
+     33.33,
+     66.66,
+     111.111,
+     177.0,
+     222.222
+    ],
+    "d_low": [
+     45.0,
+     45.0,
+     45.0,
+     49.85,
+     80.1515,
+     100.0,
+     160.0,
+     200.0
+    ],
+    "k2": [
+     0.3464,
+     0.1732,
+     0.1155,
+     0.0866,
+     0.0693,
+     0.0577,
+     0.0495,
+     0.0433,
+     0.0346,
+     0.0231
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "PL3V-14D007-CB",
+      "sha256": "41508324070264a3b575ae8bbd79694530b96786eccc0f5249956c57f2e80bb6",
+      "strategy": "ML3V-14D003-BC"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     7.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     160.0,
+     200.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.0,
+    "t_per_curvature": 250.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 3,
+   "t_start": 5.0,
+   "vehicle": "F-150 2021-23, level BC (CB)"
+  },
+  {
+   "at_once": false,
+   "basis": "BC with BAJ: steering and limiter confirmed against the module from start-up",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": null,
+   "note": "ML3V-14D003-BC",
+   "pairs": [
+    [
+     "ML3V-14D003-BC",
+     "ML34-14D007-BAJ"
+    ]
+   ],
+   "panda_bound": 8,
+   "panda_curve": 5,
+   "panda_limit": 4,
+   "path_angle": true,
+   "path_angle_run": "whole steering step and the inactive frame confirmed against the module on BAJ",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     130.0,
+     130.0,
+     130.0,
+     130.0,
+     130.0,
+     130.0,
+     154.074,
+     172.5926
+    ],
+    "d_low": [
+     45.0,
+     45.0,
+     45.0,
+     49.85,
+     80.1515,
+     93.1481,
+     95.0,
+     95.0
+    ],
+    "k2": [
+     0.4,
+     0.2,
+     0.1333,
+     0.1,
+     0.08,
+     0.0667,
+     0.0571,
+     0.05,
+     0.04,
+     0.0266
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "ML34-14D007-BAJ",
+      "sha256": "00025a9359bb8f1455ad8fb34a50c361fbfbd2f434ba0eaa2b7329cf97aa3874",
+      "strategy": "ML3V-14D003-BC"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     7.0,
+     18.0,
+     30.0,
+     60.0,
+     100.0,
+     160.0,
+     200.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.0,
+    "t_per_curvature": 850.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 3,
+   "t_start": 5.0,
+   "vehicle": "F-150 2021-23, level BC (BAJ)"
+  },
+  {
+   "at_once": false,
+   "basis": "EA + EAA with CBD: start-up, steering and limiter confirmed against the module",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     1.1999512,
+     0.0
+    ],
+    "sources": [
+     {
+      "data_file": "PZ11-14D007-CBD",
+      "sha256": "33649bc345417fb447bd1c02af1ca77e0942fa93dce7c06768c6c15ce4791212",
+      "strategy": "PZ11-14D003-EA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "PZ11-14D003-EA",
+   "pairs": [
+    [
+     "PZ11-14D003-EA",
+     "PZ11-14D007-CBD"
+    ]
+   ],
+   "panda_bound": 15,
+   "panda_curve": 11,
+   "panda_limit": 3,
+   "path_angle": true,
+   "path_angle_run": "path angle, the inactive frame, start-up, release and limit confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     150.0,
+     18.75,
+     37.5,
+     75.0,
+     138.88889,
+     180.55556,
+     222.22223,
+     275.0
+    ],
+    "d_low": [
+     14.5833,
+     14.583333,
+     29.166666,
+     58.333332,
+     83.333336,
+     108.333336,
+     133.33333,
+     183.33333
+    ],
+    "k2": [
+     0.4409,
+     0.2205,
+     0.147,
+     0.1102,
+     0.0882,
+     0.0735,
+     0.063,
+     0.0551,
+     0.0441,
+     0.0294
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "PZ11-14D007-CBD",
+      "sha256": "33649bc345417fb447bd1c02af1ca77e0942fa93dce7c06768c6c15ce4791212",
+      "strategy": "PZ11-14D003-EA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.0,
+    "t_per_curvature": 1500.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 0,
+   "t_start": 3.0,
+   "vehicle": "Corsair 2023-24"
+  },
+  {
+   "at_once": false,
+   "basis": "EA + EAA with ABC: start-up, steering and limiter confirmed against the module",
+   "evidence": "confirmed",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     1.1999512,
+     0.0
+    ],
+    "sources": [
+     {
+      "data_file": "PZ11-14D007-ABC",
+      "sha256": "fd0951c27ac5eba32615354c360934e71148e7176bd4eb7d481a88d9deed87c5",
+      "strategy": "PZ11-14D003-EA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "PZ11-14D003-EA",
+   "pairs": [
+    [
+     "PZ11-14D003-EA",
+     "PZ11-14D007-ABC"
+    ]
+   ],
+   "panda_bound": 11,
+   "panda_curve": 8,
+   "panda_limit": 3,
+   "path_angle": true,
+   "path_angle_run": "path angle, the inactive frame, start-up, release and limit confirmed against the module",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0
+    ],
+    "d_low": [
+     30.0,
+     30.0,
+     30.0,
+     30.0,
+     60.0,
+     60.0,
+     60.0,
+     60.0
+    ],
+    "k2": [
+     0.4,
+     0.2,
+     0.1333,
+     0.1,
+     0.08,
+     0.0667,
+     0.0571,
+     0.05,
+     0.04,
+     0.0266
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "PZ11-14D007-ABC",
+      "sha256": "fd0951c27ac5eba32615354c360934e71148e7176bd4eb7d481a88d9deed87c5",
+      "strategy": "PZ11-14D003-EA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.5,
+    "t_per_curvature": 250.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 0,
+   "t_start": 3.5,
+   "vehicle": "Escape 2023-24"
+  },
+  {
+   "at_once": false,
+   "basis": "FA with AAE: data file read off the car; preview and limit equal the Mach-E 2021-22 in every number; driven",
+   "evidence": "read",
+   "lent": "",
+   "level": "full",
+   "limit": {
+    "lat_accel": [
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     2.5999756,
+     1.1999512,
+     0.0
+    ],
+    "sources": [
+     {
+      "data_file": "PZ11-14D007-AAE",
+      "sha256": "849a429d558ef0c9b2aa38098cdec3a862ff559f1f7e5539fe5db54d3cf93bad",
+      "strategy": "PZ11-14D003-FA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ]
+   },
+   "note": "PZ11-14D003-FA",
+   "pairs": [
+    [
+     "PZ11-14D003-FA",
+     "PZ11-14D007-AAE"
+    ]
+   ],
+   "panda_bound": 11,
+   "panda_curve": 8,
+   "panda_limit": 3,
+   "path_angle": true,
+   "path_angle_run": "not confirmed against the module; read off the car and driven 20 minutes up to 75 mph",
+   "preview": {
+    "curvature_rate": 0.003,
+    "d_high": [
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0,
+     150.0
+    ],
+    "d_low": [
+     30.0,
+     30.0,
+     30.0,
+     30.0,
+     60.0,
+     60.0,
+     60.0,
+     60.0
+    ],
+    "k2": [
+     0.4,
+     0.2,
+     0.1333,
+     0.1,
+     0.08,
+     0.0667,
+     0.0571,
+     0.05,
+     0.04,
+     0.0266
+    ],
+    "k2_distances": [
+     10.0,
+     20.0,
+     30.0,
+     40.0,
+     50.0,
+     60.0,
+     70.0,
+     80.0,
+     100.0,
+     150.0
+    ],
+    "path_angle_rate": 0.1,
+    "sources": [
+     {
+      "data_file": "PZ11-14D007-AAE",
+      "sha256": "849a429d558ef0c9b2aa38098cdec3a862ff559f1f7e5539fe5db54d3cf93bad",
+      "strategy": "PZ11-14D003-FA"
+     }
+    ],
+    "speeds_kph": [
+     0.0,
+     15.0,
+     30.0,
+     60.0,
+     100.0,
+     130.0,
+     160.0,
+     220.0
+    ],
+    "t_fall": -2.0,
+    "t_max": 5.0,
+    "t_min": 3.5,
+    "t_per_curvature": 250.0,
+    "t_precision": 0.0,
+    "t_rise": 0.2
+   },
+   "ramp_type": 0,
+   "t_start": 3.5,
+   "vehicle": "Escape 2024, level FA"
+  }
+ ],
+ "rows_hash": "cb5b1215c9324421ea883086257ce3ee08c64b4d5d500562dfdc8c1f84cffcc3",
+ "superseded": [
+  [
+   "RL34-14D003-AD",
+   "RL34-14D004-E",
+   "Ford has a service message for wheel oscillation with lane centering on some 2024 F-150s (SSM 53105). Ask a Ford dealer to update the power steering module"
+  ],
+  [
+   "RL34-14D003-AD",
+   "",
+   "This steering software is older than Ford's current level"
+  ]
+ ]
+}
