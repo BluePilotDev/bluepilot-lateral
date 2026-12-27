@@ -446,12 +446,11 @@ class LateralAngleExt:
     # lookahead window crosses the curve exit (→ seg-17 snap + reverse PSCM hit).
     # Normal gentle curves are unaffected: no PSCM limit, no falling desired → full b=0.60.
     _pscm_lim = getattr(CS, 'lat_ctl_lim_stat', 0)  # the PSCM's limit status, if the car state has one
-    # In angle mode, LatCtlLim_D_Stat (→ lat_ctl_lim_stat) does not fire.
     # Previously used angleState.saturated (CtrSat) as a proxy, but CtrSat fires whenever the car
     # lags the commanded path_angle by > 2.5° — which happens during any normal curve entry.
     # That caused a positive-feedback flat-line: under-steer → CtrSat → path_angle frozen → more under-steer.
-    # Use DBC-limit proximity instead: only block when path_angle is already near the ±0.5 rad CAN limits,
-    # which is the only condition where the anti-snap unwind rate cap makes physical sense.
+    # Combine PSCM limit status (when populated by the host) with DBC-limit proximity (±0.5 rad CAN limits)
+    # so the anti-snap unwind rate cap only fires when actually near a hardware or DBC limit.
     # path angle already within 10% of the signal's end of range?
     _dbc_sat = (self.shared.path_angle_last >= FORD_DBC_PATH_ANGLE_MAX * 0.90 or
                 self.shared.path_angle_last <= FORD_DBC_PATH_ANGLE_MIN * 0.90)
