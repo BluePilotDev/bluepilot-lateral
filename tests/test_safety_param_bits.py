@@ -92,11 +92,13 @@ class TestSafetyParamBits(unittest.TestCase):
                      FordSafetyFlagsSP.BP_LATERAL | FordSafetyFlagsSP.PINION_GEOMETRY | FordSafetyFlagsSP.STEER_ANGLE_CURVATURE)
     self.assertEqual(_c_const(classic_h, "FORD_PARAM_SP_BPC_LATERAL"), FordSafetyFlagsSP.BP_LATERAL)
     self.assertEqual(_c_const(classic_h, "FORD_PARAM_SP_BPC_STEER_ANGLE_CURVATURE"), FordSafetyFlagsSP.STEER_ANGLE_CURVATURE)
+    self.assertEqual(_c_const(ford_h, "FORD_PARAM_SP_BP_COMPENSATED_YAW"), FordSafetyFlagsSP.COMPENSATED_YAW)
+    self.assertEqual(FordSafetyFlagsSP.COMPENSATED_YAW, 1 << 12)
     self.assertEqual((FordSafetyFlagsSP.BP_BOUND, FordSafetyFlagsSP.BP_FIRMWARE, FordSafetyFlagsSP.BP_LATERAL,
                       FordSafetyFlagsSP.BOUND_MAX), (0x1F << 7, 0x40, 0x20, 31))
     # the three fields don't overlap: classic's 0-5, firmware's bit 6, the bound's 7-11
     fields = (FordSafetyFlagsSP.STEER_ANGLE_CURVATURE, FordSafetyFlagsSP.PINION_GEOMETRY, FordSafetyFlagsSP.BP_LATERAL,
-              FordSafetyFlagsSP.BP_FIRMWARE, FordSafetyFlagsSP.BP_BOUND)
+              FordSafetyFlagsSP.BP_FIRMWARE, FordSafetyFlagsSP.BP_BOUND, FordSafetyFlagsSP.COMPENSATED_YAW)
     for i, a in enumerate(fields):
       for b in fields[i + 1:]:
         self.assertEqual(a & b, 0)

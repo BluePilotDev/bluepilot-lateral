@@ -40,7 +40,7 @@ from ..can import fordcan_ext  # builds the CAN messages
 from .lateral_angle_ext import LateralAngleExt  # angle-mode strategy
 from .lateral_curv_ext import LateralCurvExt, PrimaryLateralControl  # curvature-mode strategy, and the enum that says which mode is selected
 from ..params.param_store import ParamStore  # the settings as published by the host
-from ..core.values_ext import FordSafetyFlagsSP  # the startup safety bits
+from ..core.values_ext import FordSafetyFlagsSP, measures_on_0x077  # the startup safety bits
 from .values import (  # per-platform pinion geometry, and the panda's pinion band
   FORD_PINION_FITTED_GEOMETRY, FORD_PINION_WHEELBASE, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND, PINION_SHADOW_BAND_MARGIN,
 )
@@ -102,6 +102,8 @@ class InputTracker:
     # a live flip against stale firmware would fight the panda.
     # True when the startup bits say "measure curvature from the pinion angle"
     self.bp_pinion_curvature_enabled = bool(safety_param & FordSafetyFlagsSP.STEER_ANGLE_CURVATURE)
+    # True when the startup bits say "measure on the compensated yaw rate (0x077)" (bit 12, without the pinion source)
+    self.compensated_yaw = measures_on_0x077(safety_param)
     # A platform whose pinion geometry is fitted to drive data measures with that row here too (get_current_curvature).
     self.fitted_geometry = FORD_PINION_FITTED_GEOMETRY.get(CP.carFingerprint)
 
@@ -131,6 +133,10 @@ class InputTracker:
     bluepilot_lateral/safety/ford.h) -- the layers always agree. angleOffsetDeg/roll come from
     liveParameters (paramsd, IMU-derived, not the car yaw sensor).
 
+    With startup bit 12 (FordSafetyFlagsSP.COMPENSATED_YAW, the host's: the car sends 0x077) and no pinion source, the
+    brake module's compensated yaw rate (CarState.yaw_rate_meas, 0x077) is used instead of the restraints module's, so
+    the restraints module's zero offset doesn't move the band; the host's panda measures on it too (#102).
+
     A platform with a fitted pinion row (FORD_PINION_FITTED_GEOMETRY) uses that row's geometry here as well, with the
     same angle offset and roll, instead of the learned steer ratio and stiffness, which on such a vehicle move with the
     kind of driving. The offset and roll are then all that separate this measurement from the panda's.
@@ -142,6 +148,9 @@ class InputTracker:
       if self.fitted_geometry is not None:
         return -fitted_pinion_curvature(self.fitted_geometry, steering_angle_rad, CS.out.vEgoRaw, roll)
       return -self.VM.calc_curvature(steering_angle_rad, CS.out.vEgoRaw, roll)
+    yaw_rate_meas = getattr(CS, "yaw_rate_meas", None)  # the host's 0x077 sample, where it reads it
+    if self.compensated_yaw and yaw_rate_meas is not None:
+      return -yaw_rate_meas / max(CS.out.vEgoRaw, 0.1)
     return -CS.out.yawRate / max(CS.out.vEgoRaw, 0.1)
 
   def get_panda_curvature(self, CS):
