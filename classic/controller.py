@@ -102,14 +102,15 @@ class InputTracker:
     # a live flip against stale firmware would fight the panda.
     # True when the startup bits say "measure curvature from the pinion angle"
     self.bp_pinion_curvature_enabled = bool(safety_param & FordSafetyFlagsSP.STEER_ANGLE_CURVATURE)
-    # True when the startup bits say "measure on the compensated yaw rate (0x077)" (bit 12, without the pinion source)
+    # True when the startup bits say "measure on the compensated yaw rate (0x077)": classic with bit 12 and no pinion source
+    # (values_ext.measures_on_0x077; firmware control's bits say so too, but classic doesn't run then)
     self.compensated_yaw = measures_on_0x077(safety_param)
     # A platform whose pinion geometry is fitted to drive data measures with that row here too (get_current_curvature).
     self.fitted_geometry = FORD_PINION_FITTED_GEOMETRY.get(CP.carFingerprint)
 
     # The panda's own geometry row, for panda_band: the fitted row (the C table holds the same values), only with the
-    # pinion source on. With the yaw source the panda measures exactly as get_current_curvature does, and there is
-    # nothing to reconcile; a platform without a fitted row steers as without the guard.
+    # pinion source on. With a yaw source (0x091, or 0x077 with bit 12) the panda measures on the same signal as
+    # get_current_curvature, and there is nothing to reconcile; a platform without a fitted row steers as without the guard.
     self.panda_geometry = self.fitted_geometry if self.bp_pinion_curvature_enabled else None
 
   # the truck's measured curvature right now (1/m, left positive)
