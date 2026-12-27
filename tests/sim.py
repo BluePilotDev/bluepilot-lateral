@@ -16,11 +16,13 @@ from ...car.car_helpers import interfaces
 from ...car.ford.values import CAR, FordFlags, FordSafetyFlags
 from ...safety import ALTERNATIVE_EXPERIENCE
 from ...safety.tests.libsafety import libsafety_py
+from ..classic.values import MODEL_T_IDXS
 from ..core.limits import INIT_HOLD
 from . import host
 from .harness import DBC, F150_2021, FIRMWARE, car_params, table
 
 STEER_ADDRS = (0x3D3, 0x3D6)  # LateralMotionControl, LateralMotionControl2
+LKA_ADDR = 0x3CA  # Lane_Assist_Data1: classic's angle mode bits ride on it
 
 
 def _not_the_missing_messages_line(record) -> bool:
@@ -84,6 +86,8 @@ class Sim:
     self.sent: set[int] = set()  # every address the car controller has sent
     self.panda_allowed = False
     self.tx_blocked = 0           # steering frames the panda refused
+    self.lka_blocked = 0          # Lane_Assist_Data1 frames the panda refused
+    self.path_curvature: float | None = None  # the driving model's predicted path, 1/m; None: no model
     self.reported_blocked = 0     # what the host last told the controller: pandaStates is 10 Hz
     self.count_lag = 0            # steps from the panda's 10 Hz read of its count to the controller (pandaStates' path)
     self._counts: list[tuple[int, int]] = []  # (due step, count) read and not yet delivered
@@ -202,11 +206,22 @@ class Sim:
     while self._counts and self._counts[0][0] <= self.step:
       self.reported_blocked = self._counts.pop(0)[1]
     CC_SP.lateralInputs.safetyTxBlocked = self.reported_blocked
+    if self.path_curvature is not None:
+      li = CC_SP.lateralInputs
+      li.valid = True
+      li.pathYawRate = [self.path_curvature * v_ego] * len(MODEL_T_IDXS)
+      li.pathX, li.pathY = [v_ego * t for t in MODEL_T_IDXS], [0.] * len(MODEL_T_IDXS)
+      li.laneLineLeftX = li.laneLineRightX = li.pathX
+      li.laneLineLeftY, li.laneLineRightY = [-1.8] * len(MODEL_T_IDXS), [1.8] * len(MODEL_T_IDXS)
+      li.laneLineProbs, li.laneLineStds = [0.] * 4, [1.] * 4
+      li.steerRatio, li.stiffnessFactor = self.CP.steerRatio, 1.
     _, sends = self.CI.apply(CC.as_reader(), CC_SP, self.t)
 
     sent = []
     self.sent.update(addr for addr, _, _ in sends)
     for addr, dat, bus in sends:
+      if addr == LKA_ADDR:  # in its place in the frame's order: the panda latches classic's angle mode bits from it
+        self.lka_blocked += not self.safety.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, dat))
       if addr in STEER_ADDRS and deliver:
         if self.refuse_next_steering:
           # refused by the compiled check itself (lateral not allowed for this one frame), so the panda keeps what a

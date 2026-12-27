@@ -51,6 +51,7 @@ from .lane_center_trim import LaneCenterTrim  # the lane-centering trim for angl
 from .values import (
   ANGLE_GAIN_CAN, ANGLE_GAIN_CANFD_BOF, ANGLE_GAIN_CANFD_BOF_CARS, ANGLE_GAIN_CANFD_SUV, ANGLE_GAIN_CANFD_SUV_CARS,
   ANGLE_GAIN_EXPEDITION, ANGLE_GAIN_EXPEDITION_CARS,
+  ANGLE_LOW_SPEED_DEFAULT, ANGLE_LOW_SPEED_EXPEDITION,  # what angle mode does below about 45 mph
   BP_ANGLE_LIMITS, LANE_CHANGE_FACTOR_BP, LANE_CHANGE_FACTOR_LOW,  # rate-limit tables, lane-change factor table
 )
 from .values import MODEL_T_IDXS  # model time axis
@@ -141,6 +142,21 @@ _PRESS_BLIP_MIN_S = 0.5      # press must last this long before its release earn
 _BLIP_MAX_PATH_ANGLE = 0.10  # rad
 
 
+# where the low speed floor (values.AngleLowSpeed) fades back to the car's own speed, m/s: none of it at 4.5, all of it from 9.
+# Below 9 m/s the deviation clip no longer bounds the command, and the module's answer was only measured with small angles.
+_FLOOR_FADE_MS = (4.5, 9.0)
+# the plan blend's low speed share holds up to 40 mph and becomes the usual one by 55 mph, m/s
+_PLAN_BLEND_SPEED_MS = (40.0 * 0.44704, 55.0 * 0.44704)
+
+
+# the speed that turns curvature into path angle: the car's own, held up to the platform's floor
+def path_angle_speed(v_ego_ms: float, floor_ms: float) -> float:
+  v = max(float(v_ego_ms), 0.0)  # no negative speeds
+  if floor_ms <= v:  # no floor, or already above it...
+    return v  # ...the car's own speed
+  return v + (floor_ms - v) * float(interp(v, _FLOOR_FADE_MS, (0.0, 1.0)))  # held up to the floor, faded out at a crawl
+
+
 # PSCM lookahead distance at a speed (not used today; kept from bp-dev)
 def pscm_d_ref_m(v_ego_ms: float) -> float:
   v = max(float(v_ego_ms), 0.0)  # no negative speeds
@@ -185,8 +201,10 @@ class LateralAngleExt:
     # BluePilotLateral's LateralInputs (read) and SharedLateralState (read and written), common to both strategies
     self.inputs = inputs  # shared tracker (model, parameters, measured curvature)
     self.shared = shared  # shared state with curvature mode
-    # Predicted-curvature blend for path_angle: pred * b + desired * (1-b); b is this fixed default
-    self.path_angle_blend_ratio = _FORD_PATH_ANGLE_BLEND_RATIO_DEFAULT  # blend share, fixed at 0.50
+    # Predicted-curvature blend for path_angle: pred * b + desired * (1-b); b is this fixed default, except where the
+    # platform has its own share at low speed (low_speed.plan_blend)
+    self.path_angle_blend_ratio = _FORD_PATH_ANGLE_BLEND_RATIO_DEFAULT  # blend share, 0.50
+    self.low_speed = ANGLE_LOW_SPEED_DEFAULT  # what this platform does below about 45 mph, set in update_angle_params
     # Max extra VLT above t_base (fixed)
     self.vlt_extra_max = _VLT_T_EXTRA_MAX  # up to 0.10 s extra lookahead
     # Telemetry: final path_angle (rad) after limits (for the BluePilot UI's bp_card_publisher)
@@ -251,6 +269,7 @@ class LateralAngleExt:
       low, high = ANGLE_GAIN_CAN  # ...CAN gains
     self.path_angle_gain_lowC_highV = low  # store high-speed gentle-curve gain
     self.path_angle_gain_highC_highV = high  # store high-speed sharp-curve gain
+    self.low_speed = ANGLE_LOW_SPEED_EXPEDITION if fp in ANGLE_GAIN_EXPEDITION_CARS else ANGLE_LOW_SPEED_DEFAULT  # low speed values
     if params is not None:  # settings were published...
       for attr, key in ANGLE_SETTINGS:  # ...each one...
         setattr(self, attr, value(params, key))  # ...copy its current value
@@ -436,7 +455,7 @@ class LateralAngleExt:
         interp(curvature_lookup_time, MODEL_T_IDXS, curvatures)
       )
 
-    b = float(self.path_angle_blend_ratio)  # blend share (0.50)
+    b = float(interp(v_ego, _PLAN_BLEND_SPEED_MS, [self.low_speed.plan_blend, self.path_angle_blend_ratio]))  # blend share (0.50)
     b = float(clip(b, 0.0, 1.0))  # keep it between 0 and 1
 
     # Exit-biased blend: near the PSCM authority limit or while the planner is actively
@@ -526,10 +545,12 @@ class LateralAngleExt:
     # torque bar not used in angle mode
     lateral_uncertainty = 0.0  # no curvature-limit ladder until angle-mode torque display is defined
 
-    # Speed-interpolated gain: at low speed both curves use 1.0; at high speed the params take effect.
-    # gentle-curve gain: 1.0 at 30 mph (13.5 m/s), platform gain x user damping at 60 mph (26.8 m/s)
+    # Speed-interpolated gain: at low speed both curves use fixed values; at high speed the params take effect.
+    # gentle-curve gain: 1.0 (or the platform's) at 30 mph (13.5 m/s), platform gain x user damping at 60 mph (26.8 m/s).
+    # A platform's own value stops at the user's sharp-curve gain, and never goes under every platform's 1.0.
+    low_speed_gentle_gain = min(self.low_speed.gentle_gain, max(1.0, 1.30 * self.low_speed_curv_factor))
     self.low_gain_calc = interp(
-      v_ego, [13.5, 26.82], [1.0, (self.path_angle_gain_lowC_highV * self.user_dampening_factor)]
+      v_ego, [13.5, 26.82], [low_speed_gentle_gain, (self.path_angle_gain_lowC_highV * self.user_dampening_factor)]
     )
     # sharp-curve gain: 1.30 x user low-speed factor at 30 mph, platform gain x user high-speed factor at 60 mph
     self.high_gain_calc = interp(v_ego, [13.5, 26.82], [(1.30 * self.low_speed_curv_factor), (self.path_angle_gain_highC_highV * self.high_speed_curv_factor)])
@@ -538,7 +559,8 @@ class LateralAngleExt:
     # pick the gain by curvature: gentle below 0.0007 1/m, sharp above 0.001 1/m, blended between
     self.curvature_factor = interp(abs(kappa_cmd), [0.0007, 0.001], [self.low_gain_calc, self.high_gain_calc])
 
-    path_angle_calc = kappa_cmd * v_ego * self.curvature_factor  # path angle = curvature x speed x gain
+    # path angle = curvature x speed x gain; the speed is held up to the platform's low speed floor, if it has one
+    path_angle_calc = kappa_cmd * path_angle_speed(v_ego, self.low_speed.floor) * self.curvature_factor
     path_angle = path_angle_calc  # the path angle to send (before limits)
 
     # PSCM authority limit clamp.
