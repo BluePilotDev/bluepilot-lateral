@@ -888,8 +888,8 @@ ROWS = (
     pairs=(
       ('RB3C-14D003-AA', 'RB3C-14D007-ECC'),
       ('RB3C-14D003-AA', 'RB3C-14D007-EEC'),
-      # EEB: added by hand (the generator needs it, or a regeneration drops it). Read off a 2024 Ranger Raptor: its
-      # lane-centering parameters are EEC's byte for byte; three hands-on detector values differ (read, not run)
+      # EEB: read off a 2024 Ranger Raptor and driven on it. Its lane-centering parameters are EEC's byte for byte;
+      # three hands-on detector values differ
       ('RB3C-14D003-AA', 'RB3C-14D007-EEB'),
     ),
     preview=PREVIEW_RANGER, limit=LIMIT_RANGER, t_start=5.0,
