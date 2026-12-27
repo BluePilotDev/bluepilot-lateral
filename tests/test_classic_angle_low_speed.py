@@ -97,6 +97,30 @@ class TestAngleLowSpeed(unittest.TestCase):
         sent = [_settled(CAR.FORD_EXPEDITION_MK4, mph, k * 1e-5) for k in range(20, 200, 6)]
         self.assertEqual(sent, sorted(sent))
 
+  def test_command_does_not_shrink_as_the_car_speeds_up_at_the_default_settings(self):
+    for curvature in (SHARP, GENTLE, 0.0009):
+      with self.subTest(curvature=curvature):
+        sent = [_settled(CAR.FORD_EXPEDITION_MK4, mph, curvature) for mph in range(21, 71)]
+        self.assertEqual(sent, sorted(sent))
+
+  def test_a_raised_low_speed_factor_fades_out_from_30_to_60_mph(self):
+    """Low Speed Adjustment Factor scales the sharp-curve command in full up to 30 mph and not at all from 60 mph, on the
+    Expedition as on every platform. The Expedition's command no longer grows with speed below 42 mph, so with the factor
+    raised the fade shows: the same curve gets less as the car speeds up from 30 to 42 mph, 11% less at the highest
+    setting. With the factor at 1.0 or under it never shrinks (the test above)."""
+    def sent(mph, factor):
+      return _settled(CAR.FORD_EXPEDITION_MK4, mph, SHARP, params={"FordLowSpeedFactor_ang": factor})
+    for factor in (0.5, 1.3, 1.5):
+      with self.subTest(factor=factor):
+        for mph in (21, 30):
+          self.assertAlmostEqual(sent(mph, factor) / sent(mph, 1.0), factor, places=6)
+        for mph in (60, 70):
+          self.assertAlmostEqual(sent(mph, factor), sent(mph, 1.0), places=9)
+    lowered = [sent(mph, 0.5) for mph in range(21, 71)]
+    self.assertEqual(lowered, sorted(lowered))
+    self.assertAlmostEqual(sent(42, 1.5) / sent(30, 1.5), 0.893, places=3)
+    self.assertLess(sent(30, 1.5), sent(60, 1.5))  # and it is back above its 30 mph value by 60
+
 
 if __name__ == "__main__":
   unittest.main()
