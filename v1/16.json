@@ -1,10 +1,12 @@
 {
  "bounds": 16,
- "commit": "cac5881c321242002bbb8645bfdb48475b9eac82",
- "date": "2026-12-24T20:06:17-06:00",
- "earlier": [],
+ "commit": "3da44fafe5c927ab20e30fa77850002768c573a2",
+ "date": "2026-12-26T23:00:37-06:00",
+ "earlier": [
+  "8e02a5750c3d02e2b900b6cb29893029009f6ca87a8e71b8342a5c6dd28a0b77"
+ ],
  "format": 1,
- "hash": "8e02a5750c3d02e2b900b6cb29893029009f6ca87a8e71b8342a5c6dd28a0b77",
+ "hash": "74fcd6053a24efb9401f276c07f5586e7ac4eb7d5c86ef79662573d22d5e987d",
  "limit_status_on_0x417": [
   "L1MC-14D003-AL",
   "M1MC-14D003-AC"
@@ -1149,6 +1151,11 @@
       "data_file": "RB3C-14D007-EEC",
       "sha256": "8f49c72374d5612015404235f70fc0e4d899398dba19ebb01ea826c6fd38fde3",
       "strategy": "RB3C-14D003-AA"
+     },
+     {
+      "data_file": "RB3C-14D007-EEB",
+      "sha256": "d3b7f403af72f98797b9745e6c83f5cf24e9e31ca34d18924cdbeade1ab07088",
+      "strategy": "RB3C-14D003-AA"
      }
     ],
     "speeds_kph": [
@@ -1171,6 +1178,10 @@
     [
      "RB3C-14D003-AA",
      "RB3C-14D007-EEC"
+    ],
+    [
+     "RB3C-14D003-AA",
+     "RB3C-14D007-EEB"
     ]
    ],
    "panda_bound": 9,
@@ -1234,6 +1245,11 @@
      {
       "data_file": "RB3C-14D007-EEC",
       "sha256": "8f49c72374d5612015404235f70fc0e4d899398dba19ebb01ea826c6fd38fde3",
+      "strategy": "RB3C-14D003-AA"
+     },
+     {
+      "data_file": "RB3C-14D007-EEB",
+      "sha256": "d3b7f403af72f98797b9745e6c83f5cf24e9e31ca34d18924cdbeade1ab07088",
       "strategy": "RB3C-14D003-AA"
      }
     ],
@@ -2899,7 +2915,7 @@
    "vehicle": "Escape 2024, level FA"
   }
  ],
- "rows_hash": "cb5b1215c9324421ea883086257ce3ee08c64b4d5d500562dfdc8c1f84cffcc3",
+ "rows_hash": "2ca5a827d174fc7e1ab67da8fdec098d1732ba49a101a7b70f8a57337fd846e4",
  "superseded": [
   [
    "RL34-14D003-AD",
