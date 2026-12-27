@@ -25,17 +25,15 @@ Path offset and curvature rate are sent inactive on every car.
 # rows in core/module_tables.py. A match gives the module's own constants (rates, preview, gain table, limits); no
 # match gives the "fallback" row: curvature only, comma's stock constants.
 # ---------------------------------
-import re  # regular expressions, to find a part number inside the raw answer bytes
 from dataclasses import dataclass, replace  # small fixed record types
 
 from ..host_types import SupportLevel  # support levels: supported / fallback / not supported...
-from . import module_tables as M  # the generated database tables
+from . import module_tables as M  # the database tables
+from .database import ANY_DATA_FILE, BUILT_IN_DATABASE, BUILT_IN, PART_NUMBER, Database, read_database  # a downloaded database, read at car start
 from .module_tables import ModuleLimit, ModulePreview  # record types for the module's lateral-acceleration limit and preview numbers
 
-# Ford part number: prefix-base-suffix, e.g. ML3V-14D003-BD. Every letter but I and O, W included (Ford's own records
-# hold N1WT-14H103-BBE and SL3T-13D061-HAW; none holds an I or an O in a part number)
-# the pattern a Ford part number must match (e.g. ML3V-14D003-BD)
-_PART_NUMBER = re.compile(rb"[A-HJ-NP-Z][0-9A-HJ-NP-Z]{3}-[0-9A-HJ-NP-Z]{5,6}-[A-HJ-NP-Z]{2,}")
+# the pattern a Ford part number must match (e.g. ML3V-14D003-BD; core/database.py PART_NUMBER)
+_PART_NUMBER = PART_NUMBER
 
 # The data identifiers the steering module answers to Ford's firmware query (car/ford/values.py FW_QUERY_CONFIG)
 # software/program part number
@@ -182,7 +180,7 @@ def _interp(x: float, xs: tuple[float, ...], ys: tuple[float, ...]) -> float:
 @dataclass(frozen=True)
 class Preview:
   """How a module turns path angle into curvature: K2(d), its own K2 table read straight between its
-  points at its preview distance d. A row's preview is made from its module's generated numbers
+  points at its preview distance d. A row's preview is made from its module's numbers
   (from_module); nothing of it is typed here.
 
   The module looks ahead a time T that shortens with the curvature it is following, and clamps the
@@ -213,7 +211,7 @@ class Preview:
   # How fast the module's T falls, s/s (negative). The controller's copy falls at once instead (the side
   # of less path angle; carcontroller_ext._path), so nothing reads it.
   t_fall: float = 0.
-  # The generated numbers this preview was made from (core/module_tables.py)
+  # The database numbers this preview was made from (core/module_tables.py)
   module: ModulePreview | None = None
   # T when the module starts, s: what its start-up leaves it at, not a table in its calibration (PREVIEW_TIME_AT_START)
   t_start: float = 0.
@@ -221,7 +219,7 @@ class Preview:
   @classmethod
   def from_module(cls, m: ModulePreview, t_start: float) -> "Preview":
     """The module's own preview, with its T at power-up."""
-    # copy the generated numbers into this record
+    # copy the database numbers into this record
     return cls(t_max=m.t_max, t_min=m.t_min, t_per_curvature=m.t_per_curvature, t_precision=m.t_precision, t_rise=m.t_rise,
                t_fall=m.t_fall, d_low=m.d_low, d_high=m.d_high, speeds_kph=m.speeds_kph, k2_table=(m.k2_distances, m.k2), module=m,
                t_start=t_start)
@@ -291,7 +289,7 @@ class StrategyRow:
   lat_accel_limit: ModuleLimit | None = None  # this module's own lateral acceleration limit table
   # What the row's numbers rest on: 'confirmed' (checked against the module itself before any drive), 'read' (taken
   # from the module's own calibration, not yet confirmed against the module) or 'unread' (no file for the module is
-  # held yet); generated with the row (module_tables.ModuleRow)
+  # held yet); from the row (module_tables.ModuleRow)
   evidence: str = "unread"  # how well-proven the row is
   # Which of the panda's lateral acceleration tables caps the curvature on CAN FD (core/limits.py LIMIT_TABLES, the
   # module's own confirmed limit, or comma's cap where it has none), the table of this row's bound (panda_bound). 0:
@@ -328,22 +326,18 @@ FALLBACK_ROW = StrategyRow("no row", (), SupportLevel.fallback, "", ramp_type=FA
 
 # The lateral acceleration the planner's curve speed plans for on the fallback (a module without a row, or whose row
 # is kept on the fallback or not supported), m/s^2: at each speed the lowest of every held module's mode-1 limit
-# (generated: core/module_tables.py LIMIT_FALLBACK_CURVE_SPEED), as this project's choice for a module whose own
+# (core/module_tables.py LIMIT_FALLBACK_CURVE_SPEED), as this project's choice for a module whose own
 # limit is unknown. Modules without a lateral-acceleration limit (the 2020-24 Explorer, LX6C) don't enter it. A row
 # with a module keeps its own limit. The curve speed alone reads it, not the curvature clip.
 def fallback_curve_speed_lat_accel(v_ego: float) -> float:  # curve-speed planning on the fallback uses the lowest limit of all known modules (conservative)
-  t = M.LIMIT_FALLBACK_CURVE_SPEED  # the generated fallback table
+  t = M.LIMIT_FALLBACK_CURVE_SPEED  # the database's fallback table
   return _interp(v_ego * 3.6, t.speeds_kph, t.lat_accel)  # look it up by km/h
 
 
-# A row's data file '*': any data file, only where the generated row names the loan (module_tables.ModuleRow.lent)
-ANY_DATA_FILE = "*"  # wildcard data file
-
-
-# convert one generated row into the StrategyRow used here
+# convert one database row into the StrategyRow used here
 def _row(r: M.ModuleRow) -> StrategyRow:
-  """A table row from its generated module row: nothing of a module is typed here (tests/test_strategy.py
-  test_no_module_number_is_typed). Path angle is the generated row's one switch: on only where its whole lateral
+  """A table row from its database row (module_tables.ModuleRow): nothing of a module is typed here (tests/test_strategy.py
+  test_no_module_number_is_typed). Path angle is the database row's one switch: on only where its whole lateral
   step was confirmed against the module, with its preview and the T its start-up leaves (ModuleRow.path_angle)."""
   preview = None if r.preview is None or r.t_start is None else Preview.from_module(r.preview, r.t_start)  # the preview model, if the row has one
   return StrategyRow(
@@ -359,6 +353,28 @@ def _row(r: M.ModuleRow) -> StrategyRow:
 
 STRATEGY_TABLE: tuple[StrategyRow, ...] = tuple(_row(r) for r in M.ROWS)  # the whole database, built once at import
 
+# The database this car start's lookups read (use_database): the build's own until a host hands car init a file
+_database: Database = BUILT_IN_DATABASE
+_downloaded_table: tuple[StrategyRow, ...] | None = None  # its table when downloaded; None: STRATEGY_TABLE
+
+
+# at car init, before any lookup: which database every lookup of this car start reads
+def use_database(path) -> Database:
+  """At car init, before the first lookup (HOSTS.md, "At car start"): the downloaded database at path when it is usable
+  (core/database.py read_database), else the build's own. Every match_car and status_on_0x417 until the next car init
+  reads it, so the startup bits, the car controller and the car state, built in the same process, read the same rows
+  and side tables; another process that never calls this reads the build's own. No path: the build's own, exactly as
+  without this call. Returns the database, whose reason says why a file given was not used (a table that can't be
+  built from a file included)."""
+  global _database, _downloaded_table
+  _database, _downloaded_table = read_database(path), None
+  if _database.source != BUILT_IN:
+    try:
+      _downloaded_table = tuple(_row(r) for r in _database.rows)
+    except Exception as e:  # car start goes on with the build's own
+      _database = replace(BUILT_IN_DATABASE, reason=f"the downloaded database's table can't be built: {e!r}")
+  return _database
+
 
 # the result of a lookup
 @dataclass(frozen=True)
@@ -368,6 +384,8 @@ class StrategyMatch:
   row: StrategyRow | None  # None: no row for these part numbers
   # why, in words (shown in Settings)
   reason: str              # why this level, for the support row and the log
+  # the database the row was looked up in: built in or downloaded, and a downloaded one's commit and date
+  database: Database = BUILT_IN_DATABASE
 
   @property  # (property)
   def level(self) -> SupportLevel:  # the support level: the row's, or fallback if none
@@ -388,33 +406,32 @@ UNKNOWN_DATA_FILE = "This steering software is in BluePilot's database, with ano
 KEPT_ON_FALLBACK = "This steering software is known, and not yet supported"
 NOT_SUPPORTED = "This steering module has no lane centering, so BluePilot can't steer it"
 MATCHED = "Steering software and data file match BluePilot's database"
-OLDER_SOFTWARE = "This steering software is older than Ford's current level"
-SERVICE_MESSAGE_53105 = ("Ford has a service message for wheel oscillation with lane centering on some 2024 F-150s (SSM 53105). " +
-                         "Ask a Ford dealer to update the power steering module")
-
-# old software levels Ford has replaced: shown with a message telling the owner to get the update
-# Software levels Ford has replaced. They have no row and stay on the fallback; the reason says what
-# the owner can do. Strategy -> the reason by calibration prefix, "" for any other calibration or none.
-# The 2024 F-150's first level: Ford's update for it is the level the 2024-26 row is for, and
-# its service message (SSM 53105) names the trucks whose calibration is in this family.
-SUPERSEDED: dict[str, dict[str, str]] = {
-  "RL34-14D003-AD": {"RL34-14D004-E": SERVICE_MESSAGE_53105, "": OLDER_SOFTWARE},
-}
+OLDER_SOFTWARE, SERVICE_MESSAGE_53105 = M.OLDER_SOFTWARE, M.SERVICE_MESSAGE_53105  # the replaced levels' reasons
+# Kept for hosts, in the shape it always had: the build's own replaced levels (module_tables.SUPERSEDED) as strategy ->
+# {calibration prefix: reason}. The lookup reads the car start's database's, match.database.superseded
+SUPERSEDED: dict[str, dict[str, str]] = {s: {p: r for t, p, r in M.SUPERSEDED if t == s} for s, _, _ in M.SUPERSEDED}
 
 
-# is this an old, replaced level? returns the message, or ""
-def _superseded_reason(identity: PscmIdentity) -> str:
-  reasons = SUPERSEDED.get(identity.strategy, {})  # messages for this software, if any
+# is this an old, replaced level (module_tables.SUPERSEDED, or the car start's database's)? returns the message, or ""
+def _superseded_reason(identity: PscmIdentity, superseded=M.SUPERSEDED) -> str:
+  reasons = {prefix: reason for strategy, prefix, reason in superseded if strategy == identity.strategy}  # for this software
   # pick the one matching the calibration prefix, else the general one
   return next((reason for prefix, reason in reasons.items() if prefix and identity.calibration.startswith(prefix)), reasons.get("", ""))
 
 
 # the lookup itself, in order:
 def match_strategy(identity: PscmIdentity, table: tuple[StrategyRow, ...] | None = None) -> StrategyMatch:
-  """The table row for a steering module: one of its exact pairs of strategy and data file, or none."""
-  table = STRATEGY_TABLE if table is None else table  # the real database unless a test passes another
-  if superseded := _superseded_reason(identity):  # replaced software: fallback, with the "update it" message
-    return StrategyMatch(identity, None, superseded)  # (no row)
+  """The table row for a steering module: one of its exact pairs of strategy and data file, or none. Looked up in
+  the database this car start uses (use_database) unless a test passes a table."""
+  if table is not None:
+    return _match(identity, table, M.SUPERSEDED)
+  table = STRATEGY_TABLE if _downloaded_table is None else _downloaded_table
+  return replace(_match(identity, table, _database.superseded), database=_database)
+
+
+def _match(identity: PscmIdentity, table: tuple[StrategyRow, ...], superseded) -> StrategyMatch:
+  if reason := _superseded_reason(identity, superseded):  # replaced software: fallback, with the "update it" message
+    return StrategyMatch(identity, None, reason)  # (no row)
   if not identity.strategy or not identity.data_file:  # software or data file missing: fallback, "didn't answer"
     return StrategyMatch(identity, None, NO_ANSWER)  # (no row)
   if not any(identity.strategy in row.strategies for row in table):  # software not in any row: fallback, "not in the database"
@@ -439,8 +456,8 @@ def match_car(CP, table: tuple[StrategyRow, ...] | None = None) -> StrategyMatch
 def status_on_0x417(car_fw) -> bool:
   """Whether the steering module of this firmware list (CarParams.carFw, or the list car init has before it is
   stored) sends its lane-centering status on 0x417 (TrailerAid_Data2) byte 2 rather than 0x3CC, by its software
-  part number (module_tables.LIMIT_STATUS_ON_0X417)."""
-  return PscmIdentity.from_car_fw(car_fw).strategy in M.LIMIT_STATUS_ON_0X417  # true if this software is one of them
+  part number (module_tables.LIMIT_STATUS_ON_0X417, or the car start's database's: use_database)."""
+  return PscmIdentity.from_car_fw(car_fw).strategy in _database.limit_status_on_0x417  # true if this software is one of them
 
 
 # same question, asked from the car's parameters

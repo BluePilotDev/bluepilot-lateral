@@ -1,4 +1,4 @@
-# The library on sunnypilot/opendbc with ford-op/opendbc's hook patch, through the checks it runs on it.
+# The library on sunnypilot/opendbc with BluePilotDev/opendbc's hook patch, through the checks it runs on it.
 # Required on main as `./test.sh`, `safety` and `bluepilot-safety`; `simulations` runs the controller-versus-panda
 # simulations beside them. Keep the job names, and keep them running on every PR (a required check that doesn't run
 # blocks the PR).
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       base:
-        description: sunnypilot/opendbc ref to test on (default the upstream commit the checked-out ford-op/opendbc branch is based on)
+        description: sunnypilot/opendbc ref to test on (default the upstream commit the checked-out BluePilotDev/opendbc branch is based on)
         required: false
 
 permissions:
@@ -56,7 +56,7 @@ jobs:
         path: lib
     - uses: actions/checkout@v7
       with:
-        repository: ford-op/opendbc
+        repository: BluePilotDev/opendbc
         ref: bp-opendbc
         path: bg
         fetch-depth: 0  # the hook patch is a diff against the merge base with master

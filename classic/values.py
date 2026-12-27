@@ -21,7 +21,7 @@ FORD_HOST_ONLY_PLATFORMS: frozenset[str] = frozenset({
   "FORD_EDGE_MK2",     # StarPilot
   "FORD_MONDEO_MK5",   # BP7, StarPilot
   "FORD_TRANSIT_MK5",  # StarPilot
-  # BluePilot's Ford car code (ford-op/opendbc bp-full)
+  # BluePilot's Ford car code (BluePilotDev/opendbc bp-full)
   "FORD_BRONCO_SPORT_MK1_5", "FORD_EXPEDITION_MK5_5", "FORD_EXPLORER_MK6_5", "FORD_F_150_MK14_5", "FORD_F_SUPER_DUTY_MK5",
   "FORD_MAVERICK_MK1_5", "FORD_MUSTANG_MACH_E_MK1_5", "FORD_MUSTANG_MK7", "FORD_TRANSIT_MK4_5",
 })
@@ -152,6 +152,13 @@ BP_ANGLE_LIMITS = AngleSteeringLimits(
   _BP_ANGLE_RATE_UP,
   _BP_ANGLE_RATE_DOWN,
 )
+# Curvature mode's step while its last command is outside the window around the measured curvature (above 9 m/s), as after
+# a restart from zero in a curve (engaging, the end of a reset, a refused frame): the down table both ways (#8). While its
+# last command is outside its band around the measured curvature, the panda requires at least its relaxed step toward
+# the band (bluepilot_lateral/safety/classic/lateral.h ford_bpc_curvature_rate_lookup_check): from zero on its down table,
+# after that on its up table, which is the down table here. The up table here falls a unit or two short of both, and the
+# panda then refuses every frame until the curve eases. Inside the window the panda requires no least step.
+BP_RESTART_LIMITS = AngleSteeringLimits(BP_ANGLE_LIMITS.STEER_ANGLE_MAX, _BP_ANGLE_RATE_DOWN, _BP_ANGLE_RATE_DOWN)  # the down table both ways
 
 
 # The model's prediction times, part of the host contract (host_types.py); the strategies read it from here.

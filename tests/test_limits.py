@@ -134,7 +134,7 @@ class TestLimits(unittest.TestCase):
         self.assertIsNone(window(0, 0, v, True, curve, limits.Copies()).wide)
 
   def test_bounds_are_the_pandas(self):
-    """core/limits.py PANDA_BOUNDS against the generated safety/ford_bounds.h, number for number in the order ford_bp_init
+    """core/limits.py PANDA_BOUNDS against safety/ford_bounds.h, number for number in the order ford_bp_init
     reads them; each names a curve and a table the panda has, and each row's bound is its own curve and table."""
     import re
     from pathlib import Path
@@ -149,7 +149,7 @@ class TestLimits(unittest.TestCase):
       self.assertEqual(limits.PANDA_BOUNDS.get(row.panda_bound, (0, 0)), (row.panda_gain_curve, row.panda_limit), row.vehicle)
 
   def test_limit_tables_are_the_pandas(self):
-    """core/limits.py LIMIT_TABLES against the generated safety/ford_limit_tables.h, table for table in the order
+    """core/limits.py LIMIT_TABLES against safety/ford_limit_tables.h, table for table in the order
     ford_bp_init picks them by a bound's index; each row's table is its own module's confirmed limit (or comma's cap
     where it has none), and only rows whose module is confirmed name one."""
     import re
@@ -175,7 +175,8 @@ class TestLimits(unittest.TestCase):
     self.assertTrue("((limit >= 1U) && (limit <= FORD_BP_LIMIT_TABLE_COUNT)) ? &FORD_BP_LIMIT_TABLES[limit - 1U] : NULL;" in ford)
     for row in strategy.STRATEGY_TABLE:
       if row.panda_limit:
-        self.assertEqual(row.evidence, "confirmed", row.vehicle)
+        # every row with a panda limit table is confirmed, except the Escape 2024, level FA: read off the car and driven
+        self.assertEqual(row.evidence, "read" if row.vehicle == "Escape 2024, level FA" else "confirmed", row.vehicle)
         table = limits.LIMIT_TABLES[row.panda_limit]
         if row.lat_accel_limit is None:
           self.assertEqual(set(table.lat_accel), {limits.MAX_LATERAL_ACCEL}, row.vehicle)
@@ -205,9 +206,9 @@ class TestLimits(unittest.TestCase):
     self.assertEqual(limits.max_lateral_accel(True, ba.panda_limit, 30.), limits.MAX_LATERAL_ACCEL)
 
   def test_gain_curves_are_the_pandas(self):
-    """core/limits.py GAIN_CURVES, GAIN_D_AXIS and the module rates against the generated
+    """core/limits.py GAIN_CURVES, GAIN_D_AXIS and the module rates against
     safety/ford_gain_curves.h, curve for curve, in the order ford_bp_init picks them by the startup bits, and
-    each curve made from its module's generated numbers (core/module_tables.py)."""
+    each curve made from its module's numbers (core/module_tables.py)."""
     import re
     from pathlib import Path
     safety = Path(__file__).resolve().parents[1] / "safety"
@@ -262,19 +263,25 @@ class TestLimits(unittest.TestCase):
     T* = upper / (0.28 v) (BC + CB: K2 doubles at 20 km/h, confirmed). T is
     t_max - t_per_curvature * |curvature copy|, and the copy moves only toward the curvature signal, so a curve whose
     module has a step in reach holds the signal where T stays above every T* in reach, and a curve whose module has
-    none holds nothing of its own (1.0). Derived here from each row's own preview, over 1 to 250 km/h."""
-    for row in strategy.STRATEGY_TABLE:
-      if not row.uses_path_angle:
-        continue
-      assert row.preview is not None and row.preview.module is not None
-      p, curve = row.preview.module, limits.GAIN_CURVES[row.panda_gain_curve]
+    none holds nothing of its own (1.0). Derived here from each row's own preview and from every curve's own module
+    numbers, over 1 to 250 km/h."""
+    from ..core import module_tables
+    cases = [(row.vehicle, row.preview, limits.GAIN_CURVES[row.panda_gain_curve]) for row in strategy.STRATEGY_TABLE if row.uses_path_angle]
+    cases += [(f"curve {index}", strategy.Preview.from_module(module_tables.PANDA_CURVES[index - 1], 0.), curve)
+              for index, curve in limits.GAIN_CURVES.items()]
+    for name, preview, curve in cases:
+      assert preview is not None and preview.module is not None
+      p = preview.module
       reach = []
       for v10 in range(10, 2501):
         v_kph = v10 / 10
         lo, hi = strategy._interp(v_kph, p.speeds_kph, p.d_low), strategy._interp(v_kph, p.speeds_kph, p.d_high)
-        if lo > hi and p.t_min <= hi / (0.28 * v_kph) <= p.t_max:
+        # A step counts only where it moves the gain. Where both distances are at or past the
+        # K2 table's last point the gain is the same at either (the Super Duty above 196 km/h: 220 m against 222 m)
+        same_gain = min(lo, hi) >= limits.GAIN_D_AXIS[-1]
+        if lo > hi and not same_gain and p.t_min <= hi / (0.28 * v_kph) <= p.t_max:
           reach.append(hi / (0.28 * v_kph))
-      with self.subTest(row=row.vehicle):
+      with self.subTest(row=name):
         if not reach:
           self.assertEqual(curve.curvature_max, 1.0)
           continue
@@ -284,7 +291,7 @@ class TestLimits(unittest.TestCase):
         # and the module previews at its upper distance at every T from there to T max (no step), at every speed in reach
         for v10 in range(10, 2501, 5):
           v_kph = v10 / 10
-          ds = {row.preview.preview_distance(v_kph / 3.6, t_lowest + (p.t_max - t_lowest) * k / 10) for k in range(11)}
+          ds = {preview.preview_distance(v_kph / 3.6, t_lowest + (p.t_max - t_lowest) * k / 10) for k in range(11)}
           if strategy._interp(v_kph, p.speeds_kph, p.d_low) > strategy._interp(v_kph, p.speeds_kph, p.d_high):
             self.assertEqual(len(ds), 1, v_kph)
     self.assertEqual([i for i, c in limits.GAIN_CURVES.items() if c.curvature_max != 1.0], [10])
@@ -396,7 +403,7 @@ class TestLimits(unittest.TestCase):
       most = max(needed(curve, confirmed if chain == "bd" else chosen, lookup) for _, lookup, chain in basis)
       margins[index] = math.ceil(round(most * 100, 6)) / 100
       self.assertEqual(curve.margin, margins[index], index)
-    self.assertEqual(tuple(margins.values()), (1.1, 1.01, 1.09, 1.1, 1.1, 1.08, 1.12, 1.1, 1.13, 1.13, 1.13))
+    self.assertEqual(tuple(margins.values()), (1.1, 1.01, 1.09, 1.1, 1.1, 1.08, 1.12, 1.1, 1.13, 1.13, 1.13, 1.12))
     # every row with path angle has its basis, on its own curve
     for row in strategy.STRATEGY_TABLE:
       if row.uses_path_angle:

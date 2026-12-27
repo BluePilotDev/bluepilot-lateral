@@ -1,8 +1,8 @@
 /**
  * BluePilot: the steering modules' own path angle gain curves and rates for the panda (ford.h ford_bp_init,
- * lateral.h ford_bp_path_angle_gain_max and ford_bp_path_cmd_checks). Generated with core/module_tables.py from each module's own
- * calibration: do not edit by hand. The comment wording in this repo was adjusted by hand; the generator is to be
- * brought in line (#68). tests/test_limits.py pins these numbers to core/limits.py GAIN_CURVES.
+ * lateral.h ford_bp_path_angle_gain_max and ford_bp_path_cmd_checks). Maintained by hand with core/module_tables.py: the
+ * numbers are read from each module's own calibration and typed there and here (how a row gets in: core/module_tables.py's
+ * header). tests/test_limits.py pins these numbers to core/limits.py GAIN_CURVES.
  *
  * Each curve, by its number in a bound (ford_bounds.h; core/module_tables.py PANDA_CURVES, where its rows and
  * the files it comes from are named): the module's
@@ -14,14 +14,14 @@
  * preview distance steps as its preview time falls past a point, the signal is held so its T never gets there
  * (core/module_tables.py PANDA_CURVES_CURVATURE_MAX).
  * The lower distance is the module's, but its upper at a speed where the module's preview at its T max reaches the
- * upper: the module steers there at the upper whatever its lower is (generated as panda_d_low).
+ * upper: the module steers there at the upper whatever its lower is (core/limits.py GainCurve.from_module).
  * Each distance point is the least of itself and every later one, so the gain never rises with speed and the
  * panda may read it at its lowest recent speed sample.
  */
 
 #pragma once
 
-#define FORD_BP_GAIN_CURVE_COUNT 11U
+#define FORD_BP_GAIN_CURVE_COUNT 12U
 #define FORD_BP_GAIN_D_AXIS_INIT {10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 100.0, 150.0}
 #define FORD_BP_GAIN_CURVES_INIT { \
   {  /* 1: PREVIEW_F150_2021 */ \
@@ -154,6 +154,18 @@
     .speeds = {0.0, 15.0, 30.0, 60.0, 100.0, 130.0, 160.0, 220.0}, \
     .d_low = {14.5833, 14.583333, 29.166666, 58.333332, 83.333336, 108.333336, 133.33333, 183.33333}, \
     .d_high = {18.75, 18.75, 37.5, 75.0, 138.88889, 180.55556, 222.22223, 275.0}, \
+    .k2 = {0.4409, 0.2205, 0.147, 0.1102, 0.0882, 0.0735, 0.063, 0.0551, 0.0441, 0.0294}, \
+  }, \
+  {  /* 12: PREVIEW_SUPER_DUTY_2025 */ \
+    .curvature_rate = 0.003, \
+    .path_angle_rate = 0.1, \
+    .preview_time_min = 3.0, \
+    .preview_time_at_start = 3.0, \
+    .margin = 1.12, \
+    .curvature_max = 1.0, \
+    .speeds = {0.0, 18.0, 30.0, 60.0, 100.0, 130.0, 160.0, 200.0}, \
+    .d_low = {33.0, 33.0, 66.0, 66.666664, 111.111115, 144.44444, 177.77777, 220.0}, \
+    .d_high = {120.0, 130.0, 140.0, 150.0, 160.0, 190.0, 200.0, 220.0}, \
     .k2 = {0.4409, 0.2205, 0.147, 0.1102, 0.0882, 0.0735, 0.063, 0.0551, 0.0441, 0.0294}, \
   } \
 }
