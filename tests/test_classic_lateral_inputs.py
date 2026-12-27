@@ -1,9 +1,12 @@
 import unittest
+from types import SimpleNamespace
 from typing import Any, cast
 
 from . import host
+from .harness import CLASSIC, car_params
 from ..classic.controller import InputTracker
 from ..classic.values import MODEL_T_IDXS
+from ..core.values_ext import FordSafetyFlagsSP
 
 
 def _cc(valid=True):
@@ -121,6 +124,36 @@ class TestInputTracker(unittest.TestCase):
       _update(ext, bad.lateralInputs)
       self.assertEqual(ext.lp.steerRatio, 15.5, field)
       self.assertEqual(ext.lateral_delay, 0.12, field)
+
+
+class TestCurrentCurvatureSource(unittest.TestCase):
+  """Which yaw rate classic measures the car's curvature on (#102): the compensated one (0x077, the car state's
+  yaw_rate_meas) with startup bit COMPENSATED_YAW, where the host supplies it; the restraints module's (0x091,
+  CarState.yawRate) otherwise. The pinion source wins over both."""
+  # the truck turns at 0.002 1/m left at 20 m/s (0.04 rad/s); 0x091 reads it with a zero offset of +0.016 rad/s
+  SPEED, YAW, OFFSET = 20.0, 0.04, 0.016
+  PINION = FordSafetyFlagsSP.STEER_ANGLE_CURVATURE | (8 << FordSafetyFlagsSP.PINION_GEOMETRY_SHIFT)  # the F-150's row
+
+  def _measure(self, bits: int, supplied: bool = True) -> float:
+    out = SimpleNamespace(vEgoRaw=self.SPEED, yawRate=self.YAW + self.OFFSET, steeringAngleDeg=0.0)  # wheel centered
+    CS = SimpleNamespace(out=out, yaw_rate_meas=self.YAW) if supplied else SimpleNamespace(out=out)
+    return InputTracker(car_params(), CLASSIC | bits).get_current_curvature(CS)
+
+  def test_with_the_bit_it_follows_0x077_and_ignores_the_offset_on_0x091(self):
+    self.assertAlmostEqual(self._measure(FordSafetyFlagsSP.COMPENSATED_YAW), -0.002)
+
+  def test_without_the_bit_it_follows_0x091(self):
+    self.assertAlmostEqual(self._measure(0), -0.0028)  # -(0.04 + 0.016) / 20
+
+  def test_with_the_bit_and_no_0x077_from_the_host_it_follows_0x091(self):
+    self.assertAlmostEqual(self._measure(FordSafetyFlagsSP.COMPENSATED_YAW, supplied=False), -0.0028)
+
+  def test_the_pinion_wins_in_both_cases(self):
+    # the wheel is centered: the pinion measures a straight, neither yaw rate's turn
+    for bits in (self.PINION, self.PINION | FordSafetyFlagsSP.COMPENSATED_YAW):
+      with self.subTest(bits=bits):
+        self.assertAlmostEqual(self._measure(bits), 0.0)
+
 
 if __name__ == "__main__":
   unittest.main()
