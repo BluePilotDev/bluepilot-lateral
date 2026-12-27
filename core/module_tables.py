@@ -177,6 +177,7 @@ PREVIEW_RANGER = ModulePreview(
   sources=(
     Source('RB3C-14D003-AA', 'RB3C-14D007-ECC', 'd03fcf939074f3ce1bd49541d7a2e9412c217fe9f2e38277618452da1ca5229c'),
     Source('RB3C-14D003-AA', 'RB3C-14D007-EEC', '8f49c72374d5612015404235f70fc0e4d899398dba19ebb01ea826c6fd38fde3'),
+    Source('RB3C-14D003-AA', 'RB3C-14D007-EEB', 'd3b7f403af72f98797b9745e6c83f5cf24e9e31ca34d18924cdbeade1ab07088'),
   ),
   t_max=5.0,
   t_min=3.0,
@@ -609,6 +610,7 @@ LIMIT_RANGER = ModuleLimit(
   sources=(
     Source('RB3C-14D003-AA', 'RB3C-14D007-ECC', 'd03fcf939074f3ce1bd49541d7a2e9412c217fe9f2e38277618452da1ca5229c'),
     Source('RB3C-14D003-AA', 'RB3C-14D007-EEC', '8f49c72374d5612015404235f70fc0e4d899398dba19ebb01ea826c6fd38fde3'),
+    Source('RB3C-14D003-AA', 'RB3C-14D007-EEB', 'd3b7f403af72f98797b9745e6c83f5cf24e9e31ca34d18924cdbeade1ab07088'),
   ),
   speeds_kph=(0.0, 18.0, 30.0, 60.0, 100.0, 130.0, 160.0, 200.0),
   lat_accel=(2.6999512, 2.6999512, 2.6999512, 2.6999512, 2.6999512, 2.6999512, 2.6999512, 2.6999512),
@@ -712,6 +714,7 @@ LIMIT_FALLBACK_CURVE_SPEED = ModuleLimit(
     Source('PZ11-14D003-FC', 'PZ11-14D007-EAD', 'eb9b3f5dff471d3391ded30c90b305eed80a17202f307039269a600912de3224'),
     Source('RB3C-14D003-AA', 'RB3C-14D007-ECC', 'd03fcf939074f3ce1bd49541d7a2e9412c217fe9f2e38277618452da1ca5229c'),
     Source('RB3C-14D003-AA', 'RB3C-14D007-EEC', '8f49c72374d5612015404235f70fc0e4d899398dba19ebb01ea826c6fd38fde3'),
+    Source('RB3C-14D003-AA', 'RB3C-14D007-EEB', 'd3b7f403af72f98797b9745e6c83f5cf24e9e31ca34d18924cdbeade1ab07088'),
     Source('NZ6C-14D003-AL', 'NZ6C-14D007-ABD', '1697d092d4a6da7bd261bd8295389b0d0dc590896c2b1f7784cb9bf7929d019b'),
     Source('PR3C-14D003-AD', 'PR3C-14D007-BF', 'ab6d1239389cae8bbecbdef1f275cd958247638c4b7f7a0ad6c5b5df8b23d5eb'),
     Source('PR3C-14D003-AD', 'PR3C-14D007-EF', '4fa87449589a5a7bf299ad716d13ec4e056a9c09930f5c4a63385cbacd60d0fe'),
@@ -885,6 +888,9 @@ ROWS = (
     pairs=(
       ('RB3C-14D003-AA', 'RB3C-14D007-ECC'),
       ('RB3C-14D003-AA', 'RB3C-14D007-EEC'),
+      # EEB: read off a 2024 Ranger Raptor and driven on it. Its lane-centering parameters are EEC's byte for byte;
+      # three hands-on detector values differ
+      ('RB3C-14D003-AA', 'RB3C-14D007-EEB'),
     ),
     preview=PREVIEW_RANGER, limit=LIMIT_RANGER, t_start=5.0,
     evidence='confirmed',
@@ -1180,6 +1186,18 @@ LIMIT_STATUS_ON_0X417 = (
   'L1MC-14D003-AL',
   # confirmed: it sends its limit status on 0x417 once a second and on every change
   'M1MC-14D003-AC',
+)
+
+# Software levels Ford has replaced. They have no row and stay on the fallback; the reason, shown in Settings, says
+# what the owner can do: (strategy, calibration prefix, reason), the prefix "" for any other calibration or none.
+# The 2024 F-150's first level: Ford's update for it is the level the 2024-26 row is for, and its service message
+# (SSM 53105) names the trucks whose calibration is in this family. core/strategy.py match_strategy reads it first
+OLDER_SOFTWARE = "This steering software is older than Ford's current level"
+SERVICE_MESSAGE_53105 = ("Ford has a service message for wheel oscillation with lane centering on some 2024 F-150s (SSM 53105). " +
+                         "Ask a Ford dealer to update the power steering module")
+SUPERSEDED = (
+  ("RL34-14D003-AD", "RL34-14D004-E", SERVICE_MESSAGE_53105),
+  ("RL34-14D003-AD", "", OLDER_SOFTWARE),
 )
 
 # The panda's gain curves, by the index car init sends it (ModuleRow.panda_curve, 1-based), and each one's T when

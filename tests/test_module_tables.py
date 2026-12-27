@@ -138,7 +138,7 @@ class TestTableInvariants(unittest.TestCase):
     same lookup would still name two modules by one answer cut short."""
     pairs = [pair for row in strategy.STRATEGY_TABLE for pair in row.modules]
     lookups = {
-      "strategy": {s for s, _ in pairs} | set(strategy.SUPERSEDED),  # match_strategy reads both by the strategy
+      "strategy": {s for s, _ in pairs} | {s for s, _, _ in module_tables.SUPERSEDED},  # match_strategy reads both by the strategy
       "data file": {d for _, d in pairs if d != strategy.ANY_DATA_FILE},
       "status on 0x417": set(module_tables.LIMIT_STATUS_ON_0X417),
     }
