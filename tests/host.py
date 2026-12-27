@@ -84,8 +84,6 @@ FORD_CAR_CODE: dict[str, bool] = {
   "compensated yaw rate (0x077)": "def _yaw_rate_comp_msg" in _TEST_FORD,
   # test_ford's test of the yaw offset the band allows for
   "learnt yaw offset test": "def test_learnt_yaw_offset" in _TEST_FORD,
-  # modes/ford.h measures classic's curvature on 0x077 with startup bit 12 (values_ext COMPENSATED_YAW, #102)
-  "classic on 0x077": "BP_HOST_STATE.compensated_yaw" in _FORD_H,
   # the car state reads the module's limit status on 0x417 where the module sends it there (pscm_limit)
   "limit status on 0x417": "limit_status_on_0x417" in _source("car/ford/carstate.py"),
   # car_helpers queries a Ford's firmware at every start instead of taking it from the cache
@@ -95,6 +93,11 @@ FORD_CAR_CODE: dict[str, bool] = {
   # its platforms (FORD_EXPLORER_MK6_5 and the others classic/values.py's FORD_HOST_ONLY_PLATFORMS marks bp-full's)
   "BluePilot's platforms": hasattr(CAR, "FORD_EXPLORER_MK6_5"),
 }
+
+
+# Optional, outside FORD_CAR_CODE's all-or-none set: modes/ford.h measures classic's curvature on 0x077 with startup bit 12
+# (values_ext COMPENSATED_YAW, #102). bp-full gains it after this library release, so a bp-full without it is whole
+CLASSIC_ON_0X077 = "BP_HOST_STATE.compensated_yaw" in _FORD_H
 
 
 def needs(feature: str):
