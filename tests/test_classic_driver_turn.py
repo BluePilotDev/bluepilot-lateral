@@ -60,6 +60,37 @@ class TestDriverTurn(unittest.TestCase):
     self.assertTrue(all(f[MODE] == 1 for f in frames[1:]))
 
 
+class TestNoStallBlip(unittest.TestCase):
+  """Angle mode keeps steering through a hand-off and a curve it lags: no 300 ms inactive pulse. The pulse was meant to
+  reset a "post-override attenuation"; measured on the modules, an inactive span resets no module's authority and only
+  costs torque."""
+  ANGLE = (("FordPrefLateralControl", "1"),)
+
+  def test_steering_continues_after_a_sustained_press_is_released(self):
+    bp = controller(module=F150_2021, bits=CLASSIC)
+    for _ in range(40):
+      frame(bp, settings=self.ANGLE)
+    # a 1 s press below the driver's-turn angle (20 degrees), then hands off
+    pressed = [frame(bp, pressed=True, angle=20., settings=self.ANGLE) for _ in range(20)]
+    self.assertTrue(all(f[MODE] == 1 for f in pressed))
+    after = [frame(bp, settings=self.ANGLE) for _ in range(20)]
+    self.assertEqual([f[MODE] for f in after], [1] * 20)
+    status = bp.classic_status()
+    assert status is not None
+    self.assertFalse(status.stallBlipActive)
+
+  def test_steering_continues_while_the_car_lags_the_plan(self):
+    bp = controller(module=F150_2021, bits=CLASSIC)
+    bp.update(LateralInputs(pandaLateralAllowed=True), ParamStore(self.ANGLE))
+    # hands off at 15 m/s, the plan asks 0.01 1/m and the car stays straight for 2 s (40 steering frames): the
+    # deviation clip binds the whole time
+    modes = []
+    for _ in range(40):
+      msgs, _ = bp.step_lateral(car_control(True, 0.01), car_state(15., 0.))
+      modes.append(decode(msgs[0])[MODE])
+    self.assertEqual(modes[1:], [1] * 39)
+
+
 class TestFollowsThePanda(unittest.TestCase):
   def test_inactive_while_the_panda_doesnt_allow_and_back_from_zero(self):
     for settings in ((), (("FordPrefLateralControl", "1"),)):

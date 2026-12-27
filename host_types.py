@@ -167,5 +167,5 @@ class ClassicStatus:
   curvatureRateLimited: bool = False       # angle mode: the equivalent curvature would have been rate-limited
   curvatureDeviationLimited: bool = False  # either mode: the current-curvature error clip constrained the command
   humanTurnLateralPaused: bool = False     # either mode: lateral sent inactive during the driver's own turn
-  stallBlipActive: bool = False            # angle mode: the brief mode-0 pulse after a post-override stall
+  stallBlipActive: bool = False            # always False: the stall blip is gone; kept so BP7's UI field keeps its place
   primary_lateral_control: int = 0         # 0 = curvature, 1 = angle
