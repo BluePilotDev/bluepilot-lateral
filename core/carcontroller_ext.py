@@ -264,7 +264,9 @@ class PathController:
       # the window: the range of curvature/path angle the panda will accept this frame (its rate and jerk limits)
       w = window(self.last_curvature, self.last_path_angle, CS.out.vEgoRaw, self.canfd, self.gain_curve,
                  self.copies if self.path_angle else None, self.limit_table, self._sent if self.path_angle else None, band)
-      command = fit_path(curvature, path_angle, w, self.path_angle)  # fit our command into the window (clip if needed)
+      # fit our command into the window; use finer c1 for highway c2 quantization when hands off
+      command = fit_path(curvature, path_angle, w, self.path_angle,
+                         comp_gain=(0. if CS.out.steeringPressed else gain))
       # store what we will send, and whether it had to be clipped
       self.last_curvature, self.last_path_angle, limited = command.curvature, command.path_angle, command.limited
       # the module's copy is where we asked, unless the window sent another whole step than the one asked for

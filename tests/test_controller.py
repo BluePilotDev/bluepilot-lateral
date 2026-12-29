@@ -504,9 +504,9 @@ class TestCommand(unittest.TestCase):
         bp = controller(car, module, path_angle=None)
         asked = sent = 0.
 
-        def fit(curvature, path_angle, w, path_angle_on=True, fit_path=carcontroller_ext.fit_path):
+        def fit(curvature, path_angle, w, path_angle_on=True, *args, fit_path=carcontroller_ext.fit_path, **kwargs):
           nonlocal asked, sent
-          command = fit_path(curvature, path_angle, w, path_angle_on)
+          command = fit_path(curvature, path_angle, w, path_angle_on, *args, **kwargs)
           if abs(path_angle) >= 1:
             asked, sent = asked + abs(path_angle), sent + abs(command.path_angle)
           return command
