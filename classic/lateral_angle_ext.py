@@ -517,9 +517,10 @@ class LateralAngleExt:
       # BluePilot: did this clip actually constrain kappa_cmd this frame (deviation from measured,
       # not rate-of-change)? The BluePilot UI's deviation flag.
       self.shared.bp_curvature_deviation_limited = bool(abs(kappa_cmd - _kappa_cmd_pre_error_clip) > 1e-9)  # did the clamp change it? (UI flag)
-      # With the pinion source on the panda checks against its own measurement, not this one. Keep the command in
-      # the part of the window above that the panda also accepts (InputTracker.clip_command_to_panda_band); it never
-      # leaves that window, and the flag above stays the deviation clip's alone. Untouched with the yaw source.
+      # With the pinion source on the panda checks against its own measurement, not this one, and on 0x077 against the
+      # same sample over its own speed (#106). Keep the command in the part of the window above that the panda also
+      # accepts (InputTracker.clip_command_to_panda_band); it never leaves that window, and the flag above stays the
+      # deviation clip's alone. Untouched on 0x091.
       kappa_cmd = self.inputs.clip_command_to_panda_band(kappa_cmd, current_curvature - CarControllerParams.CURVATURE_ERROR,
                                                          current_curvature + CarControllerParams.CURVATURE_ERROR, CS)
 
