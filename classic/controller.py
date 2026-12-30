@@ -41,8 +41,10 @@ from .lateral_angle_ext import LateralAngleExt  # angle-mode strategy
 from .lateral_curv_ext import LateralCurvExt, PrimaryLateralControl  # curvature-mode strategy, and the enum that says which mode is selected
 from ..params.param_store import ParamStore  # the settings as published by the host
 from ..core.values_ext import FordSafetyFlagsSP, measures_on_0x077  # the startup safety bits
-from .values import (  # per-platform pinion geometry, and the panda's pinion band
-  FORD_PINION_FITTED_GEOMETRY, FORD_PINION_WHEELBASE, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND, PINION_SHADOW_BAND_MARGIN,
+from ..core.limits import CURVATURE_TO_CAN, curvature_band  # comma's band around the 0x077 sample, as firmware control clips to it
+from .values import (  # per-platform pinion geometry, and the panda's pinion and 0x077 bands
+  COMPENSATED_YAW_BAND_MARGIN, FORD_PINION_FITTED_GEOMETRY, FORD_PINION_WHEELBASE, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND,
+  PINION_SHADOW_BAND_MARGIN,
 )
 from .human_turn import HumanTurnDetector  # classic's copy of the driver's-turn latch
 from ..host_types import ClassicStatus, LateralInputs  # the status record for the UI, and the host's per-frame inputs
@@ -110,7 +112,8 @@ class InputTracker:
 
     # The panda's own geometry row, for panda_band: the fitted row (the C table holds the same values), only with the
     # pinion source on. With a yaw source (0x091, or 0x077 with bit 12) the panda measures on the same signal as
-    # get_current_curvature, and there is nothing to reconcile; a platform without a fitted row steers as without the guard.
+    # get_current_curvature; on 0x077 only the speed it divides by differs (panda_band); a platform without a fitted row
+    # steers as without the guard.
     self.panda_geometry = self.fitted_geometry if self.bp_pinion_curvature_enabled else None
 
   # the truck's measured curvature right now (1/m, left positive)
@@ -166,7 +169,17 @@ class InputTracker:
 
   def panda_band(self, CS):
     """(low, high), OP sign: the range the panda will accept as shadow curvature right now, less the margin
-    (values.PINION_SHADOW_BAND / _MARGIN). None with the yaw source."""
+    (values.PINION_SHADOW_BAND / _MARGIN). On 0x077 (startup bit 12) the range it accepts as the command: comma's band
+    around the sample at every speed the panda can have divided it by (core/limits.curvature_band), less
+    values.COMPENSATED_YAW_BAND_MARGIN, which never goes past the band's middle (#106); None there from a host that gives
+    no speeds for the sample, and at or below the band's minimum speed. None on 0x091."""
+    if self.compensated_yaw:
+      band = curvature_band(getattr(CS, "yaw_rate_meas", None), getattr(CS, "yaw_rate_meas_speeds", None), CS.out.vEgoRaw)
+      if band is None:
+        return None
+      low, high = band  # wire steps
+      margin = max(0.0, min(COMPENSATED_YAW_BAND_MARGIN, (high - low) / 2))  # never past the middle: the band stays low <= high
+      return (low + margin) / CURVATURE_TO_CAN, (high - margin) / CURVATURE_TO_CAN
     center = self.get_panda_curvature(CS)
     if center is None:
       return None
@@ -177,11 +190,11 @@ class InputTracker:
     """kappa, already inside the deviation window [low, high], moved into the part of that window the panda will also
     accept. It never leaves [low, high]: the panda's band only narrows the window, it does not replace it. Where the two
     do not overlap no command satisfies both; kappa is then returned as it came, and the panda is left to judge the
-    frame as it would without this. With the yaw source, on a platform without a fitted row, and at or below
+    frame as it would without this. On 0x091, with the pinion source on a platform without a fitted row, and at or below
     PANDA_BAND_MIN_SPEED kappa is returned untouched.
 
-    Only the angle strategy calls this. Curvature-primary mode clips around the same measurement without it (see
-    PINION_SHADOW_BAND in values.py)."""
+    The angle strategy calls this. Curvature-primary mode calls it only on 0x077 (#106): with the pinion source it clips
+    around the same measurement without it (see PINION_SHADOW_BAND in values.py)."""
     band = self.panda_band(CS)
     if band is None or CS.out.vEgoRaw <= PANDA_BAND_MIN_SPEED:
       return kappa
@@ -193,7 +206,7 @@ class InputTracker:
   def get_shadow_of_measurement(self, CS) -> float:
     """What angle mode publishes as shadow curvature while nothing is steered from it (inactive, driver override,
     stall blip, pressed): the measured curvature, kept inside the panda's band so the value the panda has latched at
-    the next enabled frame is one it accepts. get_current_curvature itself with the yaw source.
+    the next enabled frame is one it accepts. get_current_curvature itself on 0x091.
 
     The same limit as the command: where the deviation window around the measurement and the panda's band do not
     overlap, the measurement is published as it is. The two sides then disagree by more than this is meant to

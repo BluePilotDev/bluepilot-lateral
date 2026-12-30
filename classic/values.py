@@ -120,16 +120,23 @@ FORD_PINION_FITTED_GEOMETRY = {
 # moving. The margin is for the rest: rounding on both sides, the 0.1 deg pinion resolution (about 1 unit), speed
 # sampled a few ms apart, and this frame's sample falling just outside those six. It does not cover a fast reversal;
 # that frame is dropped, as it would be without this.
-# Only the angle strategy does this. Curvature-primary mode clips around the same Python measurement with no such
-# step, so with the pinion source any distance between the two measurements comes off its 50 units: on a platform with
-# a fitted row (today the Expedition), use the pinion source with angle mode. Elsewhere the mode makes no difference to
-# the band.
+# With the pinion source only the angle strategy does this. Curvature-primary mode clips around the same Python
+# measurement with no such step, so with the pinion source any distance between the two measurements comes off its 50
+# units: on a platform with a fitted row (today the Expedition), use the pinion source with angle mode. Elsewhere the
+# mode makes no difference to the band.
 PINION_SHADOW_BAND = 0.003
 PINION_SHADOW_BAND_MARGIN = 0.0004
 # The panda checks the shadow curvature only above curvature_error_min_speed (10 m/s, safety/classic/ford.h) of its own wheel-speed
 # reading; the guard starts 0.5 m/s below that, so a frame the panda reads just above 10 m/s while openpilot's speed is
 # just below is still inside the band. Below it the command is the deviation clip's alone, as without the guard.
 PANDA_BAND_MIN_SPEED = 9.5  # m/s
+# On the compensated yaw rate (0x077, startup bit 12) both sides measure on the same sample, but the panda divides it by
+# the speed it held when the yaw frame arrived and the controller by the newest one, so in a curve the two edges sit a few
+# units apart. Both modes keep the command inside the band the panda applies at every speed it can have used
+# (CarState.yaw_rate_meas_speeds, core/limits.curvature_band, as firmware control does; controller.InputTracker.panda_band),
+# this many wire units (2e-5 1/m each) further in: the panda rounds its measurement to a whole unit (up to 0.5 off), and
+# the real panda's frames can arrive in an order the speeds list doesn't assume (#106).
+COMPENSATED_YAW_BAND_MARGIN = 2  # wire units
 
 
 # BluePilot: Max curvature for steering command (m^-1), from DBC file limits

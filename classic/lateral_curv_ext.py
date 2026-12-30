@@ -65,7 +65,7 @@ LateralResult = namedtuple('LateralResult', [
 
 # BluePilot's curvature limits: (1) stay near measured curvature, (2) rate limit, (3) CAN FD lateral accel cap
 def apply_ford_curvature_limits_ext(apply_curvature, apply_curvature_last, current_curvature,
-                                     v_ego_raw, steering_angle, lat_active, CP):
+                                     v_ego_raw, steering_angle, lat_active, CP, clip_to_panda_band=None):
   """Extended version of apply_ford_curvature_limits that returns
   (apply_curvature, max_curvature, curvature_deviation_limited).
 
@@ -76,6 +76,9 @@ def apply_ford_curvature_limits_ext(apply_curvature, apply_curvature_last, curre
   clip below actually constrained the commanded curvature this frame -- i.e. the desired
   maneuver was limited by deviation from measured current curvature, not by rate-of-change
   (apply_std_steer_angle_limits below is a separate limiter with its own telemetry).
+
+  clip_to_panda_band (BluePilot): on 0x077, (kappa, low, high) -> kappa moved into the part of that window the panda also
+  accepts (InputTracker.clip_command_to_panda_band, #106); None: the window alone.
   """
   # start with a big number
   max_curvature = 1  # large initial value
@@ -89,6 +92,11 @@ def apply_ford_curvature_limits_ext(apply_curvature, apply_curvature_last, curre
     apply_curvature = np.clip(apply_curvature, current_curvature - CarControllerParams.CURVATURE_ERROR,
                               current_curvature + CarControllerParams.CURVATURE_ERROR)
     curvature_deviation_limited = bool(abs(apply_curvature - apply_curvature_pre_error_clip) > 1e-9)  # did the clamp change it?
+    # On 0x077 the panda divides the same sample by its own speed: keep the command in the part of the window it also
+    # accepts (#106). The flag above stays the deviation clip's alone
+    if clip_to_panda_band is not None:
+      apply_curvature = clip_to_panda_band(apply_curvature, current_curvature - CarControllerParams.CURVATURE_ERROR,
+                                           current_curvature + CarControllerParams.CURVATURE_ERROR)
     max_curvature = abs(current_curvature) + CarControllerParams.CURVATURE_ERROR  # the most curvature allowed by that clamp, for the torque bar
     # Last command outside that window (winding up toward it after a restart from zero): the panda then requires at least
     # its own step toward its band, so the step is the down table's both ways (values.BP_RESTART_LIMITS, #8). Inside the
@@ -321,9 +329,12 @@ class LateralCurvExt:
 
       # apply the three limits (near-measured clamp, rate limit, CAN FD cap)
       # Apply curvature limits (extended version returning max_curvature)
+      # on 0x077 the panda's band too (#106); with the pinion source this mode keeps the window alone (values.PINION_SHADOW_BAND)
+      clip_to_panda_band = ((lambda kappa, low, high: self.inputs.clip_command_to_panda_band(kappa, low, high, CS))
+                            if self.inputs.compensated_yaw else None)
       apply_curvature, max_curvature, curvature_deviation_limited = apply_ford_curvature_limits_ext(
         requested_curvature, apply_curvature_last, current_curvature,
-        CS.out.vEgoRaw, 0, CC.latActive, CP)
+        CS.out.vEgoRaw, 0, CC.latActive, CP, clip_to_panda_band)
 
       # torque-bar value
       # Lateral uncertainty for torque bar visualization
