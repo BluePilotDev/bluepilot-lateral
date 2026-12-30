@@ -169,10 +169,11 @@ class InputTracker:
 
   def panda_band(self, CS):
     """(low, high), OP sign: the range the panda will accept as shadow curvature right now, less the margin
-    (values.PINION_SHADOW_BAND / _MARGIN). On 0x077 (startup bit 12) the range it accepts as the command: comma's band
-    around the sample at every speed the panda can have divided it by (core/limits.curvature_band), less
-    values.COMPENSATED_YAW_BAND_MARGIN, which never goes past the band's middle (#106); None there from a host that gives
-    no speeds for the sample, and at or below the band's minimum speed. None on 0x091."""
+    (values.PINION_SHADOW_BAND / _MARGIN). On 0x077 (startup bit 12) the range it accepts as the command, and in angle
+    mode as the shadow: comma's band around the sample at every speed the panda can have divided it by
+    (core/limits.curvature_band), less values.COMPENSATED_YAW_BAND_MARGIN, which never goes past the band's middle
+    (#106); None there from a host that gives no speeds for the sample, and at or below curvature_band's own minimum
+    speed (core/limits.CURVATURE_ERROR_MIN_SPEED, 9.0 m/s, not PANDA_BAND_MIN_SPEED). None on 0x091."""
     if self.compensated_yaw:
       band = curvature_band(getattr(CS, "yaw_rate_meas", None), getattr(CS, "yaw_rate_meas_speeds", None), CS.out.vEgoRaw)
       if band is None:
@@ -190,8 +191,8 @@ class InputTracker:
     """kappa, already inside the deviation window [low, high], moved into the part of that window the panda will also
     accept. It never leaves [low, high]: the panda's band only narrows the window, it does not replace it. Where the two
     do not overlap no command satisfies both; kappa is then returned as it came, and the panda is left to judge the
-    frame as it would without this. On 0x091, with the pinion source on a platform without a fitted row, and at or below
-    PANDA_BAND_MIN_SPEED kappa is returned untouched.
+    frame as it would without this. On 0x091, on 0x077 from a host that gives no speeds for the sample, with the pinion
+    source on a platform without a fitted row, and at or below PANDA_BAND_MIN_SPEED kappa is returned untouched.
 
     The angle strategy calls this. Curvature-primary mode calls it only on 0x077 (#106): with the pinion source it clips
     around the same measurement without it (see PINION_SHADOW_BAND in values.py)."""
@@ -206,7 +207,9 @@ class InputTracker:
   def get_shadow_of_measurement(self, CS) -> float:
     """What angle mode publishes as shadow curvature while nothing is steered from it (inactive, driver override,
     stall blip, pressed): the measured curvature, kept inside the panda's band so the value the panda has latched at
-    the next enabled frame is one it accepts. get_current_curvature itself on 0x091.
+    the next enabled frame is one it accepts. get_current_curvature itself on 0x091. On 0x077 the band is the command's
+    (panda_band, #106); it applies here from 9.0 m/s (curvature_band's gate) where the command's clip starts above 9.5,
+    and the panda checks the shadow only above 10 m/s, so the difference never reaches its check.
 
     The same limit as the command: where the deviation window around the measurement and the panda's band do not
     overlap, the measurement is published as it is. The two sides then disagree by more than this is meant to

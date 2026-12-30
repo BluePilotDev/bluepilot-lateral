@@ -92,8 +92,8 @@ def apply_ford_curvature_limits_ext(apply_curvature, apply_curvature_last, curre
     apply_curvature = np.clip(apply_curvature, current_curvature - CarControllerParams.CURVATURE_ERROR,
                               current_curvature + CarControllerParams.CURVATURE_ERROR)
     curvature_deviation_limited = bool(abs(apply_curvature - apply_curvature_pre_error_clip) > 1e-9)  # did the clamp change it?
-    # On 0x077 the panda divides the same sample by its own speed: keep the command in the part of the window it also
-    # accepts (#106). The flag above stays the deviation clip's alone
+    # BluePilot: on 0x077 the panda divides the same sample by its own speed: keep the command in the part of the window
+    # it also accepts (#106). The flag above stays the deviation clip's alone
     if clip_to_panda_band is not None:
       apply_curvature = clip_to_panda_band(apply_curvature, current_curvature - CarControllerParams.CURVATURE_ERROR,
                                            current_curvature + CarControllerParams.CURVATURE_ERROR)
@@ -329,7 +329,8 @@ class LateralCurvExt:
 
       # apply the three limits (near-measured clamp, rate limit, CAN FD cap)
       # Apply curvature limits (extended version returning max_curvature)
-      # on 0x077 the panda's band too (#106); with the pinion source this mode keeps the window alone (values.PINION_SHADOW_BAND)
+      # BluePilot: on 0x077 the panda's band too (#106); with the pinion source this mode keeps the window alone
+      # (values.PINION_SHADOW_BAND)
       clip_to_panda_band = ((lambda kappa, low, high: self.inputs.clip_command_to_panda_band(kappa, low, high, CS))
                             if self.inputs.compensated_yaw else None)
       apply_curvature, max_curvature, curvature_deviation_limited = apply_ford_curvature_limits_ext(
