@@ -40,9 +40,11 @@ from ..can import fordcan_ext  # builds the CAN messages
 from .lateral_angle_ext import LateralAngleExt  # angle-mode strategy
 from .lateral_curv_ext import LateralCurvExt, PrimaryLateralControl  # curvature-mode strategy, and the enum that says which mode is selected
 from ..params.param_store import ParamStore  # the settings as published by the host
-from ..core.values_ext import FordSafetyFlagsSP  # the startup safety bits
-from .values import (  # per-platform pinion geometry, and the panda's pinion band
-  FORD_PINION_FITTED_GEOMETRY, FORD_PINION_WHEELBASE, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND, PINION_SHADOW_BAND_MARGIN,
+from ..core.values_ext import FordSafetyFlagsSP, measures_on_0x077  # the startup safety bits
+from ..core.limits import CURVATURE_TO_CAN, curvature_band  # comma's band around the 0x077 sample, as firmware control clips to it
+from .values import (  # per-platform pinion geometry, and the panda's pinion and 0x077 bands
+  COMPENSATED_YAW_BAND_MARGIN, FORD_PINION_FITTED_GEOMETRY, FORD_PINION_WHEELBASE, PANDA_BAND_MIN_SPEED, PINION_SHADOW_BAND,
+  PINION_SHADOW_BAND_MARGIN,
 )
 from .human_turn import HumanTurnDetector  # classic's copy of the driver's-turn latch
 from ..host_types import ClassicStatus, LateralInputs  # the status record for the UI, and the host's per-frame inputs
@@ -102,12 +104,16 @@ class InputTracker:
     # a live flip against stale firmware would fight the panda.
     # True when the startup bits say "measure curvature from the pinion angle"
     self.bp_pinion_curvature_enabled = bool(safety_param & FordSafetyFlagsSP.STEER_ANGLE_CURVATURE)
+    # True when the startup bits say "measure on the compensated yaw rate (0x077)": classic with bit 12 and no pinion source
+    # (values_ext.measures_on_0x077; firmware control's bits say so too, but classic doesn't run then)
+    self.compensated_yaw = measures_on_0x077(safety_param)
     # A platform whose pinion geometry is fitted to drive data measures with that row here too (get_current_curvature).
     self.fitted_geometry = FORD_PINION_FITTED_GEOMETRY.get(CP.carFingerprint)
 
     # The panda's own geometry row, for panda_band: the fitted row (the C table holds the same values), only with the
-    # pinion source on. With the yaw source the panda measures exactly as get_current_curvature does, and there is
-    # nothing to reconcile; a platform without a fitted row steers as without the guard.
+    # pinion source on. With a yaw source (0x091, or 0x077 with bit 12) the panda measures on the same signal as
+    # get_current_curvature; on 0x077 only the speed it divides by differs (panda_band); a platform without a fitted row
+    # steers as without the guard.
     self.panda_geometry = self.fitted_geometry if self.bp_pinion_curvature_enabled else None
 
   # the truck's measured curvature right now (1/m, left positive)
@@ -131,6 +137,10 @@ class InputTracker:
     bluepilot_lateral/safety/ford.h) -- the layers always agree. angleOffsetDeg/roll come from
     liveParameters (paramsd, IMU-derived, not the car yaw sensor).
 
+    With startup bit 12 (FordSafetyFlagsSP.COMPENSATED_YAW, the host's: the car sends 0x077) and no pinion source, the
+    brake module's compensated yaw rate (CarState.yaw_rate_meas, 0x077) is used instead of the restraints module's, so
+    the restraints module's zero offset doesn't move the band; the host's panda measures on it too (#102).
+
     A platform with a fitted pinion row (FORD_PINION_FITTED_GEOMETRY) uses that row's geometry here as well, with the
     same angle offset and roll, instead of the learned steer ratio and stiffness, which on such a vehicle move with the
     kind of driving. The offset and roll are then all that separate this measurement from the panda's.
@@ -142,6 +152,9 @@ class InputTracker:
       if self.fitted_geometry is not None:
         return -fitted_pinion_curvature(self.fitted_geometry, steering_angle_rad, CS.out.vEgoRaw, roll)
       return -self.VM.calc_curvature(steering_angle_rad, CS.out.vEgoRaw, roll)
+    yaw_rate_meas = getattr(CS, "yaw_rate_meas", None)  # the host's 0x077 sample, where it reads it
+    if self.compensated_yaw and yaw_rate_meas is not None:
+      return -yaw_rate_meas / max(CS.out.vEgoRaw, 0.1)
     return -CS.out.yawRate / max(CS.out.vEgoRaw, 0.1)
 
   def get_panda_curvature(self, CS):
@@ -156,7 +169,18 @@ class InputTracker:
 
   def panda_band(self, CS):
     """(low, high), OP sign: the range the panda will accept as shadow curvature right now, less the margin
-    (values.PINION_SHADOW_BAND / _MARGIN). None with the yaw source."""
+    (values.PINION_SHADOW_BAND / _MARGIN). On 0x077 (startup bit 12) the range it accepts as the command, and in angle
+    mode as the shadow: comma's band around the sample at every speed the panda can have divided it by
+    (core/limits.curvature_band), less values.COMPENSATED_YAW_BAND_MARGIN, which never goes past the band's middle
+    (#106); None there from a host that gives no speeds for the sample, and at or below curvature_band's own minimum
+    speed (core/limits.CURVATURE_ERROR_MIN_SPEED, 9.0 m/s, not PANDA_BAND_MIN_SPEED). None on 0x091."""
+    if self.compensated_yaw:
+      band = curvature_band(getattr(CS, "yaw_rate_meas", None), getattr(CS, "yaw_rate_meas_speeds", None), CS.out.vEgoRaw)
+      if band is None:
+        return None
+      low, high = band  # wire steps
+      margin = max(0.0, min(COMPENSATED_YAW_BAND_MARGIN, (high - low) / 2))  # never past the middle: the band stays low <= high
+      return (low + margin) / CURVATURE_TO_CAN, (high - margin) / CURVATURE_TO_CAN
     center = self.get_panda_curvature(CS)
     if center is None:
       return None
@@ -167,11 +191,11 @@ class InputTracker:
     """kappa, already inside the deviation window [low, high], moved into the part of that window the panda will also
     accept. It never leaves [low, high]: the panda's band only narrows the window, it does not replace it. Where the two
     do not overlap no command satisfies both; kappa is then returned as it came, and the panda is left to judge the
-    frame as it would without this. With the yaw source, on a platform without a fitted row, and at or below
-    PANDA_BAND_MIN_SPEED kappa is returned untouched.
+    frame as it would without this. On 0x091, on 0x077 from a host that gives no speeds for the sample, with the pinion
+    source on a platform without a fitted row, and at or below PANDA_BAND_MIN_SPEED kappa is returned untouched.
 
-    Only the angle strategy calls this. Curvature-primary mode clips around the same measurement without it (see
-    PINION_SHADOW_BAND in values.py)."""
+    The angle strategy calls this. Curvature-primary mode calls it only on 0x077 (#106): with the pinion source it clips
+    around the same measurement without it (see PINION_SHADOW_BAND in values.py)."""
     band = self.panda_band(CS)
     if band is None or CS.out.vEgoRaw <= PANDA_BAND_MIN_SPEED:
       return kappa
@@ -183,7 +207,9 @@ class InputTracker:
   def get_shadow_of_measurement(self, CS) -> float:
     """What angle mode publishes as shadow curvature while nothing is steered from it (inactive, driver override,
     stall blip, pressed): the measured curvature, kept inside the panda's band so the value the panda has latched at
-    the next enabled frame is one it accepts. get_current_curvature itself with the yaw source.
+    the next enabled frame is one it accepts. get_current_curvature itself on 0x091. On 0x077 the band is the command's
+    (panda_band, #106); it applies here from 9.0 m/s (curvature_band's gate) where the command's clip starts above 9.5,
+    and the panda checks the shadow only above 10 m/s, so the difference never reaches its check.
 
     The same limit as the command: where the deviation window around the measurement and the panda's band do not
     overlap, the measurement is published as it is. The two sides then disagree by more than this is meant to

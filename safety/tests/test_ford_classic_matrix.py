@@ -114,6 +114,48 @@ class BPLateralMatrixMixin(_Base):
         self.assertAlmostEqual(self.safety.get_curvature_meas_min(), expected, delta=1)
         self.assertAlmostEqual(self.safety.get_curvature_meas_max(), expected, delta=1)
 
+  def test_compensated_yaw_state(self):
+    """ford_bp_init's compensated_yaw, which tells a host that reads 0x077 to measure on it (#102): firmware control, or
+    classic with bit 12 and without its pinion source. Read from both state copies, so it holds on a host that never
+    reads it"""
+    if host.NAME == "starpilot":
+      self.skipTest("StarPilot carries seven startup bits in its Ford param: bit 12 doesn't ride")
+    lateral, bit = int(FordSafetyFlagsSP.BP_LATERAL), int(FordSafetyFlagsSP.COMPENSATED_YAW)
+    pinion = int(FordSafetyFlagsSP.STEER_ANGLE_CURVATURE) | (8 << FordSafetyFlagsSP.PINION_GEOMETRY_SHIFT)  # the F-150's row
+    for bits, expected in ((int(FordSafetyFlagsSP.BP_FIRMWARE), True), (lateral | bit, True), (lateral | pinion | bit, False),
+                           (bit, False), (lateral, False)):
+      with self.subTest(bits=bits):
+        host.set_safety_param(self.safety, bits)
+        self._safety_param_sp = bits
+        self._reset_safety_hooks()
+        for copy in (libsafety_py.libsafety.safety_a, libsafety_py.libsafety.safety_b):
+          self.assertEqual(bool(copy.state.bp.compensated_yaw), expected)
+
+  def test_the_band_is_0x091s_without_the_bit(self):
+    """Without bit 12 classic's band is on 0x091, as before: at 11 m/s, where the band is the check that binds, 0x091
+    reads the truck's curvature plus a zero offset of 0.0025 1/m and 0x077 the truck's own. A command at either edge of
+    the band around 0x091 is allowed and one a step past it refused; the truck's own curvature, 0.0025 off 0x091, is
+    refused too"""
+    if getattr(self, "GEOMETRY_INDEX", None):
+      self.skipTest("the pinion source measures on the pinion")
+    speed, curvature, offset = 11., 0.003, 0.0025
+    self.safety.set_controls_allowed(True)
+    for _ in range(6):
+      self._rx(self._speed_msg(speed))
+      self._rx(self._speed_msg_2(speed))
+      self._rx(self._yaw_rate_msg(curvature + offset, speed))
+      if host.FORD_CAR_CODE["compensated yaw rate (0x077)"]:  # a host without it has no 0x077 to send
+        name = "_yaw_rate_comp_msg"  # by name: BluePilot's Ford car code's test_ford helper, unknown elsewhere
+        self._rx(getattr(self, name)(curvature, speed))
+    low, high = self.safety.get_curvature_meas_min(), self.safety.get_curvature_meas_max()
+    self.assertAlmostEqual(low, round((curvature + offset) * CURVATURE_TO_CAN), delta=1)
+    err = self.MAX_CURVATURE_ERROR_CAN_BP
+    for units, allowed in ((high + err + 1, True), (high + err + 2, False), (low - err - 1, True), (low - err - 2, False),
+                           (round(curvature * CURVATURE_TO_CAN), False)):
+      with self.subTest(units=units):
+        self._set_prev_desired_angle(units / CURVATURE_TO_CAN)
+        self.assertEqual(allowed, self._tx(self._lat_ctl_msg(True, 0, 0, units / CURVATURE_TO_CAN, 0)))
+
   @unittest.skip(SKIP_REASON)
   def test_curvature_rate_limits(self):
     pass
@@ -198,6 +240,81 @@ if host.FORD_CAR_CODE["0x417 stock safety tests"]:
   Status417StockSafety = vars(test_ford)["TestFordCANStatus417StockSafety"]  # by name: unknown to a type checker elsewhere
 
   class TestFordBPCANStatus417Safety(BPLateralMatrixMixin, Status417StockSafety):
+    CANFD = False
+
+
+# BluePilot's own lateral with startup bit 12 (COMPENSATED_YAW, #102): a host that reads the brake module's compensated
+# yaw rate (0x077) sets it on a car that sends it, and measures classic's curvature on it as firmware control's. Only
+# BluePilot's Ford car code does; test_ford's tests of the 0x077 measurement read the bits (values_ext.measures_on_0x077)
+# and run here with classic's check
+if host.CLASSIC_ON_0X077:
+  class BPCompensatedYawMixin(BPLateralMatrixMixin):
+    PARAM_SP = int(FordSafetyFlagsSP.BP_LATERAL | FordSafetyFlagsSP.COMPENSATED_YAW)
+
+    def _host_test(self, name: str):
+      getattr(super(BPLateralMatrixMixin, self), name)()  # by name: BluePilot's Ford car code's test_ford has them
+
+    def test_angle_measurements(self):
+      self._host_test("test_angle_measurements")
+
+    def test_learnt_yaw_offset(self):
+      """A command on the car's own curvature is allowed at every offset on 0x091, and one 0.0025 1/m beside 0x077 is
+      refused (classic's band is 0.002)"""
+      self._host_test("test_learnt_yaw_offset")
+
+    def test_yaw_rate_raw_not_measured(self):
+      self._host_test("test_yaw_rate_raw_not_measured")
+
+    def test_yaw_rate_comp_no_value(self):
+      """The power-up pattern (raw 0xFFE) and 0xFFF are never taken as a sample"""
+      self._host_test("test_yaw_rate_comp_no_value")
+
+    @unittest.skip("measures on 0x077 with the bit: test_the_bit_applies_to_classic_without_the_pinion")
+    def test_classic_measures_on_0x091(self):
+      pass
+
+    @unittest.skip("the band is 0x077's with the bit: test_learnt_yaw_offset")
+    def test_the_band_is_0x091s_without_the_bit(self):
+      pass
+
+    def test_the_bit_applies_to_classic_without_the_pinion(self):
+      """The bit moves the measurement to 0x077 and makes 0x077 a receive check only with classic's check (bit 5) and
+      without its pinion source. Alone, or with the pinion source, it changes nothing: 0x091 (or the pinion) measures,
+      and a car whose 0x077 stops keeps controls, as before"""
+      pinion = int(FordSafetyFlagsSP.STEER_ANGLE_CURVATURE) | (8 << FordSafetyFlagsSP.PINION_GEOMETRY_SHIFT)  # the F-150's row
+      bit, lateral = int(FordSafetyFlagsSP.COMPENSATED_YAW), int(FordSafetyFlagsSP.BP_LATERAL)
+      name = "_yaw_rate_comp_msg"  # by name: BluePilot's Ford car code's test_ford helper, unknown elsewhere
+      comp_msg = getattr(self, name)
+      # (bits, the measurement after 0x091 reads 0.002 1/m and 0x077 -0.002 at 20 m/s): 0x077's, 0x091's, or the pinion's
+      # (no pinion frame: still the initial 0)
+      for bits, expected in ((lateral | bit, -100), (bit, 100), (lateral, 100), (lateral | pinion | bit, 0)):
+        with self.subTest(bits=bits):
+          host.set_safety_param(self.safety, bits)
+          self._safety_param_sp = bits
+          self._reset_safety_hooks()
+          for _ in range(6):
+            self._rx(self._speed_msg(20.))
+            self._rx(self._yaw_rate_msg(0.002, 20.))
+            self._rx(comp_msg(-0.002, 20.))
+          self.assertAlmostEqual(self.safety.get_curvature_meas_min(), expected, delta=1)
+          self.assertAlmostEqual(self.safety.get_curvature_meas_max(), expected, delta=1)
+          # 0x077 stops for 1.5 s while every other receive check is current: controls end only where it is measured on
+          self._reset_safety_hooks()
+          self.safety.set_timer(0)
+          self._rx(comp_msg(0, 0))
+          self.safety.set_timer(int(1.5e6))
+          self.safety.set_unseen_rx_checks_valid()
+          self.safety.set_controls_allowed(True)
+          self.safety.safety_tick()
+          self.assertEqual(expected != -100, self.safety.get_controls_allowed())
+
+  class TestFordBPCompensatedYawCANFDStockSafety(BPCompensatedYawMixin, test_ford.TestFordCANFDStockSafety):
+    CANFD = True
+
+  class TestFordBPCompensatedYawLongitudinalSafety(BPCompensatedYawMixin, test_ford.TestFordLongitudinalSafety):
+    CANFD = False
+
+  class TestFordBPCompensatedYawStatus417Safety(BPCompensatedYawMixin, vars(test_ford)["TestFordCANStatus417StockSafety"]):
     CANFD = False
 
 

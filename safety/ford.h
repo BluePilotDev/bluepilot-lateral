@@ -82,8 +82,10 @@ static inline bool ford_bp_lmc_tx(bool canfd, unsigned int raw_curvature, unsign
 //     (ford_bounds.h): its own gain curve (path angle accepted only with one; else it must be inactive) and its own CAN
 //     FD lateral acceleration table (none: comma's cap). 0, or a number the panda doesn't have: no bound. The host names
 //     the number; only the panda holds the pairs, each one taken from the module's own calibration, confirmed and reviewed;
-//   - else bit 5: BluePilot's own lateral, its check (classic/ford.h ford_bpc_lmc_tx), with bits 0-4 its pinion source;
+//   - else bit 5: BluePilot's own lateral, its check (classic/ford.h ford_bpc_lmc_tx), with bits 0-4 its pinion source
+//     and bit 12 its measurement on the compensated yaw rate (0x077) where the car sends it;
 //   - neither: the host's stock lateral safety, verbatim.
+// compensated_yaw tells the host to measure on 0x077 (firmware control, or bit 12 with classic and no pinion source).
 // The last curvature command is the host's and is reset by its set_safety_hooks. Returns whether the classic check's
 // pinion source is on, i.e. whether ford_init applies its pinion RX check (classic/ford.h ford_bpc_init).
 // ===== at start-up: read the bits the host sent and set this check up =====
@@ -123,7 +125,12 @@ static inline bool ford_bp_init(uint16_t param_sp) {
   BP_HOST_STATE.path_check.curve = path_angle ? &FORD_BP_GAIN_CURVES[curve - 1U] : NULL;  // point at the gain curve, or NULL for no path angle
   BP_HOST_STATE.path_check.ts = safety_ts;  // start the clock (the hook's own time, the same in both state copies)
   // set up classic's check (bits 0-5), or turn it off if firmware control runs
-  return ford_bpc_init(BP_HOST_STATE.firmware ? 0U : (param_sp & FORD_PARAM_SP_BPC_BITS));
+  const bool pinion = ford_bpc_init(BP_HOST_STATE.firmware ? 0U : (param_sp & FORD_PARAM_SP_BPC_BITS));
+  // bit 12: the car sends 0x077, so classic measures on it as firmware control does; the pinion source keeps priority
+  const uint16_t FORD_PARAM_SP_BP_COMPENSATED_YAW = 4096;  // bit 12 (4096)
+  BP_HOST_STATE.compensated_yaw = BP_HOST_STATE.firmware ||
+                                  (BP_HOST_STATE.lateral && !pinion && GET_FLAG(param_sp, FORD_PARAM_SP_BP_COMPENSATED_YAW));
+  return pinion;
 }
 
 // BluePilot: count the speed samples the host takes (0x415 on the main bus, its ford_rx_hook's UPDATE_VEHICLE_SPEED) since

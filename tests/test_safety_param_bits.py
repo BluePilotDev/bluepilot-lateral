@@ -5,7 +5,7 @@ from pathlib import Path
 from ...car import structs
 from . import host
 from ..core import limits, module_tables
-from ..core.values_ext import FordSafetyFlagsSP, bound_of
+from ..core.values_ext import FordSafetyFlagsSP, bound_of, measures_on_0x077
 from ...car.ford.values import CAR
 from .harness import CLASSIC, EXPLORER, F150_2021, FIRMWARE, FIRMWARE_OFF, UNKNOWN, car_params, firmware_bits
 
@@ -92,11 +92,13 @@ class TestSafetyParamBits(unittest.TestCase):
                      FordSafetyFlagsSP.BP_LATERAL | FordSafetyFlagsSP.PINION_GEOMETRY | FordSafetyFlagsSP.STEER_ANGLE_CURVATURE)
     self.assertEqual(_c_const(classic_h, "FORD_PARAM_SP_BPC_LATERAL"), FordSafetyFlagsSP.BP_LATERAL)
     self.assertEqual(_c_const(classic_h, "FORD_PARAM_SP_BPC_STEER_ANGLE_CURVATURE"), FordSafetyFlagsSP.STEER_ANGLE_CURVATURE)
+    self.assertEqual(_c_const(ford_h, "FORD_PARAM_SP_BP_COMPENSATED_YAW"), FordSafetyFlagsSP.COMPENSATED_YAW)
+    self.assertEqual(FordSafetyFlagsSP.COMPENSATED_YAW, 1 << 12)
     self.assertEqual((FordSafetyFlagsSP.BP_BOUND, FordSafetyFlagsSP.BP_FIRMWARE, FordSafetyFlagsSP.BP_LATERAL,
                       FordSafetyFlagsSP.BOUND_MAX), (0x1F << 7, 0x40, 0x20, 31))
-    # the three fields don't overlap: classic's 0-5, firmware's bit 6, the bound's 7-11
+    # the fields don't overlap: classic's 0-5, firmware's bit 6, the bound's 7-11, classic's 0x077 bit 12
     fields = (FordSafetyFlagsSP.STEER_ANGLE_CURVATURE, FordSafetyFlagsSP.PINION_GEOMETRY, FordSafetyFlagsSP.BP_LATERAL,
-              FordSafetyFlagsSP.BP_FIRMWARE, FordSafetyFlagsSP.BP_BOUND)
+              FordSafetyFlagsSP.BP_FIRMWARE, FordSafetyFlagsSP.BP_BOUND, FordSafetyFlagsSP.COMPENSATED_YAW)
     for i, a in enumerate(fields):
       for b in fields[i + 1:]:
         self.assertEqual(a & b, 0)
@@ -105,6 +107,17 @@ class TestSafetyParamBits(unittest.TestCase):
     bounds_h = (SAFETY / "ford_bounds.h").read_text()
     self.assertEqual(_c_const(bounds_h, "FORD_BP_BOUND_COUNT"), len(limits.PANDA_BOUNDS))
     self.assertLessEqual(len(limits.PANDA_BOUNDS), FordSafetyFlagsSP.BOUND_MAX)
+
+  def test_where_the_curvature_is_measured_on_0x077(self):
+    """values_ext.measures_on_0x077, which the host's car state follows as the panda does (safety/ford.h ford_bp_init):
+    firmware control, or classic with bit 12 and without its pinion source"""
+    lateral, firmware, bit = FordSafetyFlagsSP.BP_LATERAL, FordSafetyFlagsSP.BP_FIRMWARE, FordSafetyFlagsSP.COMPENSATED_YAW
+    pinion = FordSafetyFlagsSP.STEER_ANGLE_CURVATURE | (8 << FordSafetyFlagsSP.PINION_GEOMETRY_SHIFT)
+    for bits, expected in ((0, False), (lateral, False), (lateral | bit, True), (bit, False), (firmware, True),
+                           (firmware | bit, True), (lateral | firmware | bit, True), (lateral | pinion | bit, False),
+                           (lateral | pinion, False)):
+      with self.subTest(bits=bits):
+        self.assertEqual(measures_on_0x077(bits), expected)
 
   def test_the_numbers_are_append_only(self):
     """Every number assigned keeps the pair it was first given (REGISTERED, by hand): a new pair appends a number, and

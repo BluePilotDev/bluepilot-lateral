@@ -26,8 +26,8 @@ KNOWN_SURVIVORS = {
   # ford.h ford_bp_init: `curve <= 12U` and `limit <= 8U` bound a curve and a table read from the bounds
   # (ford_bounds.h), whose every entry is a curve and a table the panda has (tests/test_limits.py
   # test_bounds_are_the_pandas), so neither is ever one past the count: `<= 13U` and `<= 9U` take the same values
-  (f"{PKG}/bluepilot_lateral/safety/ford.h", 118, "12U", "13U"),
-  (f"{PKG}/bluepilot_lateral/safety/ford.h", 120, "8U", "9U"),
+  (f"{PKG}/bluepilot_lateral/safety/ford.h", 120, "12U", "13U"),
+  (f"{PKG}/bluepilot_lateral/safety/ford.h", 122, "8U", "9U"),
   # classic/ford.h's +-0.02 range check in ford_bpc_lmc_checks is the same +-1000 CAN cap as classic/lateral.h's
   # max_curvature check, which blocks every frame it would (its steering-off and controls-not-allowed checks cover the
   # rest), and the range check writes no state (only ford_bpc_curvature_cmd_checks resets desired_last). It stays as

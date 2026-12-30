@@ -46,6 +46,9 @@ typedef struct {
   uint8_t pinion_geometry_index;
   bool lateral;             // SP safety-param bit 5 (without bit 6): classic's 4-signal lateral checks instead of stock
   bool pinion_curvature;    // the pinion angle_meas source is on (bit 0, with a valid geometry index)
+  // the host measures the curvature on the compensated yaw rate (0x077) and requires it: firmware control, or classic
+  // with bit 12 and without its pinion source (ford.h ford_bp_init). A host that never reads 0x077 ignores it
+  bool compensated_yaw;
   bool angle_mode_engaged;  // angle mode, from Lane_Assist_Data1's unused bits
   // firmware control (ford.h): its state
   bool firmware;                          // startup bit 6: firmware control's check runs instead of the host's stock one

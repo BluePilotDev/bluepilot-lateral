@@ -45,6 +45,11 @@ class FordSafetyFlagsSP:
   # 5 bits: bound numbers 0-31
   BOUND_MAX = 0x1F              # 31 numbers
   BP_BOUND = BOUND_MAX << BP_BOUND_SHIFT  # bits 7-11
+  # bit 12: the car sends the brake module's compensated yaw rate (0x077) on the main bus, so classic (bit 5, without its
+  # pinion source) measures the curvature on it, in the controller and the panda, as firmware control does. Set by a
+  # host that reads 0x077 (BluePilot's Ford car code, from the fingerprint); every other host leaves it clear and
+  # classic measures on 0x091 there (HOSTS.md)
+  COMPENSATED_YAW = 1 << 12
 
 
 # read the bound number out of the bits
@@ -63,6 +68,14 @@ def firmware_control(bits: int) -> bool:
 def classic_control(bits: int) -> bool:
   """These startup bits run BluePilot's own lateral (classic/): bit 5 without bit 6."""
   return bool(bits & FordSafetyFlagsSP.BP_LATERAL) and not firmware_control(bits)
+
+
+# is the curvature measured on 0x077?
+def measures_on_0x077(bits: int) -> bool:
+  """These startup bits measure the curvature on the compensated yaw rate (0x077), as the panda does (safety/ford.h
+  ford_bp_init): firmware control, or classic with bit 12 and without its pinion source."""
+  pinion = bool(bits & FordSafetyFlagsSP.STEER_ANGLE_CURVATURE)
+  return firmware_control(bits) or (classic_control(bits) and bool(bits & FordSafetyFlagsSP.COMPENSATED_YAW) and not pinion)
 
 
 class FordLateralFlagsSP:

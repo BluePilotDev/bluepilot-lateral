@@ -95,6 +95,11 @@ FORD_CAR_CODE: dict[str, bool] = {
 }
 
 
+# Optional, outside FORD_CAR_CODE's all-or-none set: modes/ford.h measures classic's curvature on 0x077 with startup bit 12
+# (values_ext COMPENSATED_YAW, #102). bp-full gains it after this library release, so a bp-full without it is whole
+CLASSIC_ON_0X077 = "BP_HOST_STATE.compensated_yaw" in _FORD_H
+
+
 def needs(feature: str):
   """Skips a test on a host without this part of BluePilot's Ford car code (FORD_CAR_CODE)."""
   return unittest.skipUnless(FORD_CAR_CODE[feature], f"the host has no {feature} (BluePilot's Ford car code, BluePilotDev/opendbc bp-full)")

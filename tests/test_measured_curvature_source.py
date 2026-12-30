@@ -1,7 +1,8 @@
 """The logged measured curvature (layer/lateral.py status measuredCurvature): on firmware control's frame it is the
 brake module's compensated yaw rate (0x077) over vEgoRaw where the host's car state reads it (yaw_rate_meas), the body
-yaw rate otherwise. Classic's frame under the layer keeps the body yaw rate: there the host reads 0x077 only when
-firmware control was selected at car start, so its yaw_rate_meas is a constant 0."""
+yaw rate otherwise. Classic's frame under the layer keeps the body yaw rate: without startup bit 12 the host reads 0x077
+only when firmware control was selected at car start, so its yaw_rate_meas is a constant 0 (with the bit, classic's own
+measurement moves to 0x077, test_classic_lateral_inputs.py; this log does not)."""
 import unittest
 
 from .harness import CLASSIC, F150_2021, car_control, car_state, controller
